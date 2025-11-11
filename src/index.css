@@ -168,3 +168,21 @@
   0%   { transform: translateX(-120%) rotate(0.001deg); }
   100% { transform: translateX(120%)  rotate(0.001deg); }
 }
+
+/* Hide sidebar & topbar when popup mode is active */
+body[data-hide-chrome="true"] .sidebar,
+body[data-hide-chrome="true"] .topbar,
+body[data-hide-chrome="true"] header,
+body[data-hide-chrome="true"] nav {
+  display: none !important;
+}
+
+/* Remove page spacing in popup mode */
+body[data-hide-chrome="true"] main {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [style*="task-sheen"] { animation: none !important; }
+}

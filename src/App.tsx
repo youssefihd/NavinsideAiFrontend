@@ -1,12 +1,14 @@
+// FILE: src/App.tsx
 import "./i18n.ts";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { PrimeReactProvider } from "primereact/api";
 import { useMsal } from "@azure/msal-react";
 import { useEffect, useState } from "react";
+import Partners from "./pages/partners";
 
 // Layout
 import { MainLayout } from "./components/layout/MainLayout";
@@ -31,12 +33,12 @@ import CreateUpdateEquipment from "./pages/CreateUpdateEquipment";
 import CreateUpdateUser from "./pages/CreateUpdateUser";
 import Emails from "./pages/Emails";
 import Login from "./pages/Login";
-import Accounting from "./pages/Accounting";          // removed .tsx (optional)
+import Accounting from "./pages/Accounting";
 import ClientAccount from "./pages/ClientAccount";
-import CarrierInvoice from "./pages/CarrierInvoice";  // removed .tsx (optional)
-import ChecklistViewPage from "./pages/ChecklistViewPage"; // removed .tsx (optional)
+import CarrierInvoice from "./pages/CarrierInvoice";
+import ChecklistViewPage from "./pages/ChecklistViewPage";
 
-// ✅ Missing import — make sure this file exists and default-exports the component
+// ✅ Make sure this file exists and default-exports the component
 import CreateUpdateClient from "./pages/CreateUpdateClient";
 
 import "primereact/resources/themes/lara-light-blue/theme.css";
@@ -70,8 +72,29 @@ function AuthHandler({ onReady }: { onReady: () => void }) {
 
 const queryClient = new QueryClient();
 
+// Map :type -> page component
+function PartnerTypeRoute() {
+  const { type } = useParams<{ type: "clients" | "carriers" | "consignees" | "shippers" }>();
+  switch (type) {
+    case "clients":
+      return <Clients />;
+    case "carriers":
+      return <Carriers />;
+    case "consignees":
+      return <Consignees />;
+    case "shippers":
+      return <Shippers />;
+    default:
+      return <Navigate to="../clients" replace />;
+  }
+}
+
 const App = () => {
   const [ready, setReady] = useState(false);
+
+  // --- NEW: derive basename from Vite BASE_URL and strip trailing slash ---
+  const rawBase = (import.meta as any)?.env?.BASE_URL ?? "/";
+  const basename = rawBase.endsWith("/") ? rawBase.slice(0, -1) : rawBase;
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -81,7 +104,7 @@ const App = () => {
           <Sonner />
           <AuthHandler onReady={() => setReady(true)} />
           {ready && (
-            <BrowserRouter>
+            <BrowserRouter basename={basename}>
               <Routes>
                 <Route path="/login" element={<Login />} />
 
@@ -123,6 +146,21 @@ const App = () => {
                 <Route path="/users" element={<MainLayout><Users /></MainLayout>} />
                 <Route path="/users/create" element={<MainLayout><CreateUpdateUser /></MainLayout>} />
                 <Route path="/users/edit/:id" element={<MainLayout><CreateUpdateUser /></MainLayout>} />
+
+                {/* Partners (layout + nested child) */}
+                <Route
+                  path="/partners"
+                  element={
+                    <MainLayout>
+                      <Partners />
+                    </MainLayout>
+                  }
+                >
+                  {/* /partners -> /partners/clients */}
+                  <Route index element={<Navigate to="clients" replace />} />
+                  {/* /partners/:type -> Clients | Carriers | Consignees | Shippers */}
+                  <Route path=":type" element={<PartnerTypeRoute />} />
+                </Route>
 
                 {/* Accounting */}
                 <Route

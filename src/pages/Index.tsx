@@ -742,10 +742,10 @@ function TaskList() {
           const theme = THEME[t.priority ?? "low"];
           return (
             <div
-              key={t.id}
-              className={`relative flex items-start justify-between gap-3 rounded-xl border bg-white/90 p-3 ring-1 ${theme.ring} ${theme.shadow}`}
-              title={`Priority: ${t.priority}`}
-              style={{ ['--tint' as any]: theme.tint }}
+            key={t.id}
+            className={`relative group flex items-start justify-between gap-3 rounded-xl border bg-white/90 p-3 ring-1 ${theme.ring} ${theme.shadow}`}
+            title={`Priority: ${t.priority}`}
+            style={{ ['--tint' as any]: theme.tint }}
             >
               <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[12px] overflow-hidden">
                 <span
@@ -758,14 +758,14 @@ function TaskList() {
                     mixBlendMode: "screen",
                   }}
                 />
-                <span
-                  className="absolute inset-y-[-160%] inset-x-0"
-                  style={{
-                    background:
-                      "linear-gradient(115deg, rgba(255,255,255,0) 45%, rgba(255,255,255,.7) 50%, rgba(255,255,255,0) 55%)",
-                    animation: "task-sheen 3.2s ease-in-out infinite",
-                  }}
-                />
+              <span
+              className="absolute inset-y-[-160%] inset-x-0 transition-opacity group-hover:opacity-60"
+              style={{
+              background:
+              "linear-gradient(115deg, rgba(255,255,255,0) 45%, rgba(255,255,255,.7) 50%, rgba(255,255,255,0) 55%)",
+              animation: "task-sheen 3.2s ease-in-out infinite",
+              }}
+              />
               </span>
 
               <label className="inline-flex items-start gap-2 relative z-[1]">

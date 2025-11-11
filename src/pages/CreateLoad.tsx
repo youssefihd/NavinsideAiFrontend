@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import api from "@/lib/axios";
 import { toast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
@@ -11,16 +11,34 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription } from "@/components/ui/sheet";
 import AutocompleteInput from "@/components/common/AutoCompleteInput";
 import { useTranslation } from "react-i18next";
 import { FileUpload } from "primereact/fileupload";
 import ReactSelect from "react-select";
-import { Eye, MapPin, CalendarClock, PackagePlus, Trash2, Plus, ArrowLeftRight } from "lucide-react";
+import {
+  MapPin,
+  CalendarClock,
+  Trash2,
+  Plus,
+  ArrowLeftRight,
+  ArrowLeft,
+  ArrowRight,
+  Send,
+  FileText,
+  FileDown, // ✅ added this
+  ChevronLeft,
+  ChevronRight,
+  Search as SearchIcon,
+  Star,
+  Check,
+} from "lucide-react";
 import mapLoadToForm from "@/components/utils/formMapper";
-import ChecklistTaskViewer from "./ChecklistDisplayComponent";
 
-
+// shared “white by default, gradient on hover” button look for header CTAs
+const btnGhostGrad =
+  "h-8 rounded-lg border border-sky-200 bg-white text-sky-700 hover:text-white hover:bg-gradient-to-r hover:from-sky-600 hover:to-violet-600 transition-colors";
 
 
 /* ---------------------------------
@@ -52,7 +70,6 @@ const NORMALIZE_STATUS: Record<string, StatusValue> = {
   CANCELED: "Cancelled",
   LOST: "Lost",
 };
-
 const fixStatus = (s?: string): StatusValue => {
   if (!s) return "Quoting";
   const key = String(s).trim();
@@ -81,14 +98,6 @@ const toInputDate = (d?: Date | string | null) => {
   return dd.toISOString().slice(0, 10);
 };
 
-
-// (removed duplicate) computeFreightTotals is defined once inside the component below.
-
-
-/* ---------------------------------
-   Types
----------------------------------- */
-
 interface AdditionalChargeDTO {
   name: string;
   amount: number;
@@ -98,9 +107,57 @@ interface AdditionalChargeDTO {
 type AnyObj = Record<string, any>;
 
 /* ---------------------------------
+   Mock data (for search + tasks demo)
+---------------------------------- */
+type FakeLoad = {
+  id: number;
+  clientCompany: string;
+  contact: string;
+  carrier: string;
+  price: number;
+  status: StatusValue;
+  pickupNumber?: string;
+  dropoffNumber?: string;
+};
+const FAKE_LOADS: FakeLoad[] = [
+  { id: 1001, clientCompany: "Acme Foods", contact: "Liam Chen", carrier: "RoadRunner", price: 1200, status: "Quoting" },
+  { id: 1002, clientCompany: "Polar Logistics", contact: "Amira Ben", carrier: "BlueLine", price: 2100, status: "Confirmed" },
+  { id: 1003, clientCompany: "Peak Retail", contact: "Samir El", carrier: "RoadRunner", price: 950, status: "PickedUp" },
+  { id: 1004, clientCompany: "Granite Co", contact: "Nora Q", carrier: "SunCarriers", price: 1400, status: "In Transit" },
+  { id: 1005, clientCompany: "Healthy Mart", contact: "Owen Park", carrier: "BlueLine", price: 1750, status: "Delivered" },
+  { id: 1006, clientCompany: "Delta Parts", contact: "Kira V", carrier: "SunCarriers", price: 1150, status: "Cancelled" },
+  { id: 1007, clientCompany: "Silver Leaf", contact: "Joey T", carrier: "RoadRunner", price: 2200, status: "In Transit" },
+  { id: 1008, clientCompany: "Maple Fresh", contact: "Mina C", carrier: "FastHaul", price: 980, status: "Confirmed" },
+  { id: 1009, clientCompany: "Skyware", contact: "Tariq S", carrier: "FastHaul", price: 1610, status: "Lost" },
+  { id: 1010, clientCompany: "Aurora Labs", contact: "Zoe D", carrier: "BlueLine", price: 3200, status: "Delivered" },
+  { id: 1011, clientCompany: "Dock & Co", contact: "Alex R", carrier: "RoadRunner", price: 450, status: "Quoting" },
+  { id: 1012, clientCompany: "BrightChem", contact: "Layla P", carrier: "SunCarriers", price: 1980, status: "PickedUp" },
+  { id: 1013, clientCompany: "Fresh&Go", contact: "Ibrahim H", carrier: "RoadRunner", price: 1110, status: "Confirmed" },
+  { id: 1014, clientCompany: "Northsteel", contact: "Sofia L", carrier: "FastHaul", price: 2600, status: "Delivered" },
+  { id: 1015, clientCompany: "Cedar Tech", contact: "Ben M", carrier: "BlueLine", price: 890, status: "Cancelled" },
+];
+
+type TaskPriority = "low" | "medium" | "high";
+type Task = {
+  id: number;
+  name: string;
+  assigneeId: number | null;
+  priority: TaskPriority;
+  due: string | null; // yyyy-mm-dd
+  remindMode: "days" | "hours" | "on";
+  remindAmount?: number;
+  remindOnDate?: string;
+  remindOnTime?: string;
+};
+const DEMO_USERS = [
+  { id: 1, name: "Sam" },
+  { id: 2, name: "Nora" },
+  { id: 3, name: "Alex" },
+];
+
+/* ---------------------------------
    UI shells
 ---------------------------------- */
-
 function SectionCard({
   title,
   cta,
@@ -125,101 +182,94 @@ function SectionCard({
   );
 }
 
-
 /* ---------------------------------
-   Tiny Header Checklist (unchanged)
+   Page Header (Search + Task + Docs + Save)
 ---------------------------------- */
-
-function MiniChecklist({
-  loadKey,
-  items,
-}: {
-  loadKey: string;
-  items: Array<{ id: string; title: string }>;
-}) {
-  const storageKey = `mini-checklist:${loadKey}`;
-  const [completed, setCompleted] = useState<number>(() => {
-    const saved = localStorage.getItem(storageKey);
-    const n = saved ? Number(saved) : 0;
-    return Number.isFinite(n) ? n : 0;
-  });
-
-  useEffect(() => {
-    localStorage.setItem(storageKey, String(completed));
-  }, [storageKey, completed]);
-
-  const visible = items.slice(0, Math.min(items.length, completed + 1));
-
-  return (
-    <div className="flex flex-col gap-1 w-60">
-      <div className="text-[11px] uppercase text-gray-500">Checklist</div>
-      <div className="rounded-xl border bg-white/70 p-2">
-        {visible.map((it, idx) => {
-          const isDone = idx < completed;
-          return (
-            <label
-              key={it.id}
-              className={`group flex items-center gap-2 rounded-md px-2 py-1 transition-all duration-300 ${isDone ? "opacity-60" : "opacity-100"}`}
-            >
-              <input
-                type="checkbox"
-                checked={isDone}
-                onChange={() => {
-                  if (!isDone && idx === completed) setCompleted((c) => Math.min(c + 1, items.length));
-                  if (isDone) setCompleted(idx);
-                }}
-                className="h-4 w-4 accent-sky-600 cursor-pointer"
-              />
-              <span className="text-xs">{it.title}</span>
-            </label>
-          );
-        })}
-        {completed >= items.length && (
-          <div className="mt-1 text-[11px] text-emerald-600 font-semibold">All done ✔</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function PageHeader({
   id,
   nextId,
   status,
+  loadIdValue,
+  onLoadIdChange,
   onStatusChange,
   onSave,
   onDownloadLC,
   onDownloadBOL,
   onInvoice,
+  onOpenPodManager,
+  onDownloadAllPod,
+  onOpenTaskSheet,
+  onClickSearch,
+  onCancelSearch,
+  searchMode,
+  hasPendingSearch,
+  goPrev,
+  goNext,
 }: {
   id?: string;
   nextId?: number | null;
-  status: StatusValue;
-  onStatusChange: (v: StatusValue) => void;
+  status: string;
+  loadIdValue: string;
+  onLoadIdChange: (value: string) => void;
+  onStatusChange: (v: string) => void;
   onSave: () => void;
   onDownloadLC: () => void;
   onDownloadBOL: () => void;
   onInvoice: () => void;
+  onOpenPodManager: () => void;
+  onDownloadAllPod: () => void;
+  onOpenTaskSheet: () => void;
+  onClickSearch: () => void;
+  onCancelSearch: () => void;
+  searchMode: boolean;
+  hasPendingSearch: boolean;
+  goPrev: () => void;
+  goNext: () => void;
 }) {
+  const [openDocs, setOpenDocs] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-// mini checklist removed from header
+  const handleSaveClick = async () => {
+    setSaving(true);
+    try {
+      await onSave();
+      setTimeout(() => setSaving(false), 1000);
+    } catch {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="sticky top-0 z-20 rounded-2xl border border-sky-100/60 bg-gradient-to-br from-white via-sky-50/40 to-violet-50/40 p-3 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* left: ID + Status */}
         <div className="flex items-center gap-4">
           <div>
             <div className="text-[11px] uppercase text-gray-500">Load ID</div>
-            <div className="font-semibold text-gray-900">{id ?? nextId ?? "New Load"}</div>
+            {searchMode ? (
+              <Input
+                value={loadIdValue}
+                onChange={(e) => onLoadIdChange(e.target.value)}
+                placeholder="Type load ID"
+                className="h-8 w-36 text-xs"
+              />
+            ) : (
+              <div className="font-semibold text-gray-900">{id ?? nextId ?? "New Load"}</div>
+            )}
           </div>
           <div className="h-6 w-px bg-sky-100" />
           <div>
             <div className="text-[11px] uppercase text-gray-500">Status</div>
-            <Select value={status} onValueChange={(v) => onStatusChange(v as StatusValue)}>
+            <Select value={status} onValueChange={onStatusChange}>
               <SelectTrigger className="h-8 w-44 text-xs">
                 <SelectValue placeholder="Select status" />
               </SelectTrigger>
               <SelectContent>
+                {searchMode && (
+                  <SelectItem value={SEARCH_STATUS_ANY}>
+                    Any status
+                  </SelectItem>
+                )}
                 {STATUS_CANONICAL.map((s) => (
                   <SelectItem key={s} value={s}>
                     {s}
@@ -228,33 +278,135 @@ function PageHeader({
               </SelectContent>
             </Select>
           </div>
-
-           {/* mini checklist removed */}
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={onDownloadLC}>
-            Load Confirmation
-          </Button>
-          <Button variant="outline" onClick={onDownloadBOL}>
-            Bill of Lading
-          </Button>
-          <Button variant="outline" onClick={onInvoice}>
-            Invoice
-          </Button>
-          <Button className="bg-gradient-to-r from-sky-600 to-violet-600 text-white" onClick={onSave}>
-            Save
-          </Button>
+        {/* center arrows */}
+        <div className="flex items-center justify-center gap-3 mx-auto">
+          <button
+            onClick={goPrev}
+            className="flex items-center justify-center rounded-full border border-sky-200 bg-white p-2 hover:bg-sky-50 hover:text-sky-700"
+            title="Previous"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            onClick={goNext}
+            className="flex items-center justify-center rounded-full border border-sky-200 bg-white p-2 hover:bg-sky-50 hover:text-sky-700"
+            title="Next"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* right: Search / Add Task / Documents / Save */}
+        <div className="flex items-center gap-2 flex-nowrap">
+          {/* Search */}
+          <button
+            type="button"
+            onClick={onClickSearch}
+            disabled={searchMode && !hasPendingSearch}
+            className={`flex items-center gap-1 rounded-md border border-sky-200 px-2.5 py-1.5 text-[13px] font-medium transition-all duration-500 disabled:cursor-not-allowed disabled:opacity-70 ${
+              searchMode
+                ? "bg-gradient-to-r from-yellow-300/80 to-amber-200/70 text-amber-900 shadow-sm"
+                : "bg-white text-sky-700 hover:bg-sky-50"
+            }`}
+          >
+            <SearchIcon className="h-4 w-4" />
+            {searchMode ? "Submit" : "Search"}
+          </button>
+          {searchMode && (
+            <button
+              type="button"
+              onClick={onCancelSearch}
+              className="text-xs font-semibold text-amber-800 hover:text-amber-900"
+            >
+              Clear
+            </button>
+          )}
+
+          {/* Add Task */}
+          <button
+            className="flex items-center gap-1 rounded-md border border-sky-200 bg-white px-2.5 py-1.5 text-[13px] text-sky-700 hover:bg-sky-50"
+            onClick={onOpenTaskSheet}
+          >
+            <Plus className="h-4 w-4" /> Add Task
+          </button>
+
+          {/* Documents */}
+          <Sheet open={openDocs} onOpenChange={setOpenDocs}>
+            <SheetTrigger asChild>
+              <button className="flex items-center gap-1 rounded-md border border-sky-200 bg-white px-2.5 py-1.5 text-[13px] text-sky-700 hover:bg-sky-50">
+                <FileText className="h-4 w-4" /> Documents
+              </button>
+            </SheetTrigger>
+            <SheetContent side="right" className="w-[420px] sm:w-[520px]">
+              <SheetHeader>
+                <SheetTitle>Documents</SheetTitle>
+              </SheetHeader>
+              <div className="mt-4 space-y-5">
+                <div className="rounded-2xl border p-3">
+                  <div className="mb-2 text-sm font-semibold">Load Confirmation</div>
+                  <Button variant="outline" onClick={onDownloadLC}>
+                    <FileDown className="h-4 w-4 mr-2" /> Download
+                  </Button>
+                </div>
+
+                <div className="rounded-2xl border p-3">
+                  <div className="mb-2 text-sm font-semibold">Bill of Lading</div>
+                  <Button variant="outline" onClick={onDownloadBOL}>
+                    <FileDown className="h-4 w-4 mr-2" /> Download
+                  </Button>
+                </div>
+
+                <div className="rounded-2xl border p-3">
+                  <div className="mb-2 text-sm font-semibold">Invoice</div>
+                  <Button variant="outline" onClick={onInvoice}>
+                    <FileText className="h-4 w-4 mr-2" /> View
+                  </Button>
+                </div>
+
+                <div className="rounded-2xl border p-3">
+                  <div className="mb-2 text-sm font-semibold">Proof of Delivery</div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={onOpenPodManager}>
+                      Upload
+                    </Button>
+                    <Button variant="outline" onClick={onDownloadAllPod}>
+                      <FileDown className="h-4 w-4 mr-2" /> Download
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          {/* Save */}
+          <button
+            onClick={handleSaveClick}
+            className={`flex items-center gap-1 rounded-md px-4 py-1.5 text-sm font-medium text-white transition-all duration-300 ${
+              saving
+                ? "bg-green-600"
+                : "bg-gradient-to-r from-sky-600 to-violet-600 hover:brightness-110"
+            }`}
+          >
+            {saving ? (
+              <>
+                <Check className="h-4 w-4" /> Saved
+              </>
+            ) : (
+              <>Save</>
+            )}
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
+
 /* ---------------------------------
    Collapsible update message
 ---------------------------------- */
-
 function UpdateMessage({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
   const COLLAPSE_LIMIT = 180;
@@ -263,7 +415,7 @@ function UpdateMessage({ text }: { text: string }) {
 
   return (
     <div className="bg-gray-100 p-2 rounded">
-      <p className="whitespace-pre-wrap break-all">
+      <p className="whitespace-pre-wrap break-words">
         {displayText}
         {!expanded && isLong ? "…" : ""}
       </p>
@@ -284,12 +436,136 @@ function UpdateMessage({ text }: { text: string }) {
    Main component
 ---------------------------------- */
 
-export default function CreateLoad() {
+const INITIAL_FORM: AnyObj = {
+  status: "Quoting",
+  trackingNumber: "",
+  purchaseOrder: "",
+  clientId: null,
+
+  // Shipper
+  shipperId: null,
+  shipperCompanyName: "",
+  shipperContact: "",
+  shipperEmail: "",
+  shipperPhoneNumber: "",
+  shipperAddress: "",
+  shipperCity: "",
+  shipperPostalCode: "",
+  shipperProvince: "",
+  shipperCountry: "",
+
+  // Consignee
+  consigneeId: null,
+  consigneeCompanyName: "",
+  consigneeContact: "",
+  consigneeEmail: "",
+  consigneePhoneNumber: "",
+  consigneeAddress: "",
+  consigneeCity: "",
+  consigneePostalCode: "",
+  consigneeProvince: "",
+  consigneeCountry: "",
+
+  // Equipment
+  equipmentIds: [] as number[],
+
+  // Load meta
+  type: "",
+  loadType: "",
+  dimensions: "",
+  quantity: "",
+  weight: "",
+
+  // Dates/Times
+  pickupDate: null as Date | null,
+  deliveryDate: null as Date | null,
+  shippingHours: "",
+  receivingHours: "",
+  startShippingHours: "",
+  endShippingHours: "",
+  startReceivingHours: "",
+  endReceivingHours: "",
+
+  // Money
+  price: "0",
+  cost: "0",
+  costAdditionalCharges: "0",
+  priceAdditionalCharges: "0",
+  totalCost: "0",
+  totalPrice: "0",
+  profit: "0",
+  profitPourcentage: "0",
+
+  // Carrier (normalized names)
+  carrierId: null,
+  carrierCompanyName: "",
+  carrierDispatcher: "",
+  carrierEmail: "",
+  carrierAddress: "",
+  carrierCompanyNumber: "",
+
+  // NEW: assignments
+  dispatcherId: null,
+  accountManagerId: null,
+
+  // Other
+  appointment: "",
+  codType: "COLLECT",
+  additionalInformation: "",
+  additionalShipper: "",
+  rating: 0,
+
+  // Generated numbers
+  pickupNumber: "",
+  dropoffNumber: "",
+
+  // Freight items
+  freightItems: [] as Array<{
+    id: string;
+    equipmentId?: number | null;
+    kind: string;
+    length: string;
+    width: string;
+    height: string;
+    dimUnit: "in" | "cm";
+    weightPerUnit: string;
+    weightUnit: "lb" | "kg";
+    quantity: string;
+  }>,
+};
+
+const SEARCH_STATUS_ANY = "__ANY__";
+const PRESERVED_SEARCH_FIELDS = ["additionalInformation"] as const;
+const buildBlankSearchForm = (source: AnyObj) => {
+  const blank = { ...INITIAL_FORM };
+  blank.status = "";
+  blank.pickupNumber = "";
+  blank.dropoffNumber = "";
+  blank.trackingNumber = "";
+  PRESERVED_SEARCH_FIELDS.forEach((field) => {
+    blank[field] = source?.[field];
+  });
+  return blank;
+};
+
+export default
+function CreateLoad() {
   const { t } = useTranslation();
   const { id: paramId } = useParams();
   const id = paramId;
   const navigate = useNavigate();
 
+  // POPUP MODE
+  const [searchParams] = useSearchParams();
+  const isPopupMode = searchParams.get("popup") === "true";
+
+  useEffect(() => {
+    if (isPopupMode) document.body.setAttribute("data-hide-chrome", "true");
+    else document.body.removeAttribute("data-hide-chrome");
+    return () => document.body.removeAttribute("data-hide-chrome");
+  }, [isPopupMode]);
+
+  // Core state
   const [load, setLoad] = useState<any | null>(null);
   const [invoiceSent, setInvoiceSent] = useState(false);
   const [message, setMessage] = useState("");
@@ -303,149 +579,156 @@ export default function CreateLoad() {
   const [newUpdate, setNewUpdate] = useState("");
 
   const [status, setStatus] = useState<StatusValue>("Quoting");
-  const [showRatingModal, setShowRatingModal] = useState(false);
-  const [carrierRating, setCarrierRating] = useState<number>(0);
 
   const [showCharges, setShowCharges] = useState(false);
   const [chargeType, setChargeType] = useState<"price" | "cost">("price");
   const [additionalCharges, setAdditionalCharges] = useState<AdditionalChargeDTO[]>([]);
 
   const [nextId, setNextId] = useState<number | null>(null);
-const [showCarrierDetails, setShowCarrierDetails] = useState(false);
-const [showAppointmentSheet, setShowAppointmentSheet] = useState(false);
-const [showFreightSheet, setShowFreightSheet] = useState(false);
+  const [showCarrierDetails, setShowCarrierDetails] = useState(false);
+  const [showAppointmentSheet, setShowAppointmentSheet] = useState(false);
+  const [showFreightSheet, setShowFreightSheet] = useState(false);
 
-// NEW: cross-border customs sheet + icon animation + data bucket
-const [showCustomsSheet, setShowCustomsSheet] = useState(false);
-const [mirrorFlip, setMirrorFlip] = useState(false);
-const [customs, setCustoms] = useState<{
-  brokerCompany: string;
-  brokerEmail: string;
-  brokerPhone: string;
-  papsPars: string;      // value typed by user
-  entryNumber: string;   // value typed by user
-  invoiceUrl?: string;   // returned by server after upload (optional)
-}>({
-  brokerCompany: "",
-  brokerEmail: "",
-  brokerPhone: "",
-  papsPars: "",
-  entryNumber: "",
-  invoiceUrl: undefined,
-});
+  // Assignments lists
+  const [dispatchers, setDispatchers] = useState<any[]>([]);
+  const [accountManagers, setAccountManagers] = useState<any[]>([]);
 
+  // Customs
+  const [showCustomsSheet, setShowCustomsSheet] = useState(false);
+  const [mirrorFlip, setMirrorFlip] = useState(false);
+  const [customs, setCustoms] = useState<{
+    brokerCompany: string;
+    brokerEmail: string;
+    brokerPhone: string;
+    papsPars: string;
+    entryNumber: string;
+    invoiceUrl?: string;
+  }>({
+    brokerCompany: "",
+    brokerEmail: "",
+    brokerPhone: "",
+    papsPars: "",
+    entryNumber: "",
+    invoiceUrl: undefined,
+  });
 
-  const [form, setForm] = useState<AnyObj>({
-    status: "Quoting",
-    trackingNumber: "",
-    purchaseOrder: "",
-    clientId: null,
+  // POD manager
+  const [showPodSheet, setShowPodSheet] = useState(false);
+  const [podFiles, setPodFiles] = useState<Array<{ name: string; url?: string }>>([]);
 
-    // Shipper
-    shipperId: null,
-    shipperCompanyName: "",
-    shipperContact: "",
-    shipperEmail: "",
-    shipperPhoneNumber: "",
-    shipperAddress: "",
-    shipperCity: "",
-    shipperPostalCode: "",
-    shipperProvince: "",
-    shipperCountry: "",
+  // Carrier overall rating (read-only view)
+  const [carrierRating, setCarrierRating] = useState<number>(0);
 
+  // Form
+  const [form, setForm] = useState<AnyObj>({ ...INITIAL_FORM });
+  const preSearchFormRef = useRef<AnyObj | null>(null);
+  const preSearchLoadIdRef = useRef<string | null>(null);
+  const [searchSubmitted, setSearchSubmitted] = useState(false);
+  const [searchStatus, setSearchStatus] = useState<string>("");
 
-    // Consignee
-    consigneeId: null,
-    consigneeCompanyName: "",
-    consigneeContact: "",
-    consigneePhoneNumber: "",
-    consigneeAddress: "",
-    consigneeCity: "",
-    consigneePostalCode: "",
-    consigneeProvince: "",
-    consigneeCountry: "",
+  // TASK SHEET state (list + draft)
+  const [openTask, setOpenTask] = useState(false);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [taskEditingId, setTaskEditingId] = useState<number | null>(null);
+  const [taskName, setTaskName] = useState("");
+  const [taskAssigneeId, setTaskAssigneeId] = useState<number | null>(null);
+  const [taskPriority, setTaskPriority] = useState<TaskPriority>("medium");
+  const [taskDue, setTaskDue] = useState<string>("");
+  const [taskMode, setTaskMode] = useState<"days" | "hours" | "on">("days");
+  const [taskAmount, setTaskAmount] = useState<number>(0);
+  const [taskOnDate, setTaskOnDate] = useState<string>("");
+  const [taskOnTime, setTaskOnTime] = useState<string>("09:00");
 
+  const resetTaskDraft = () => {
+    setTaskEditingId(null);
+    setTaskName("");
+    setTaskAssigneeId(null);
+    setTaskPriority("medium");
+    setTaskDue("");
+    setTaskMode("days");
+    setTaskAmount(0);
+    setTaskOnDate("");
+    setTaskOnTime("09:00");
+  };
 
+  // --- money helpers & derived totals ---
+  const fin = useMemo(() => {
+    const priceBase = Number(form.price) || 0;
+    const priceAdd  = Number(form.priceAdditionalCharges) || 0;
+    const priceTot  = priceBase + priceAdd;
 
-    // Equipment
-    equipmentIds: [] as number[],
+    const costBase  = Number(form.cost) || 0;
+    const costAdd   = Number(form.costAdditionalCharges) || 0;
+    const costTot   = costBase + costAdd;
 
-    // Load meta
-    type: "",
-    loadType: "",
-    dimensions: "",
-    quantity: "",
-    weight: "",
+    const profit    = priceTot - costTot;
+    const profitPct = priceTot > 0 ? (profit / priceTot) * 100 : 0;
 
-    // Dates/Times
-    pickupDate: null as Date | null,
-    deliveryDate: null as Date | null,
-    shippingHours: "",
-    receivingHours: "",
-    startShippingHours: "",
-    endShippingHours: "",
-    startReceivingHours: "",
-    endReceivingHours: "",
+    return { priceBase, priceAdd, priceTot, costBase, costAdd, costTot, profit, profitPct };
+  }, [form.price, form.priceAdditionalCharges, form.cost, form.costAdditionalCharges]);
 
-    // Money
-    price: "0",
-    cost: "0",
-    costAdditionalCharges: "0",
-    priceAdditionalCharges: "0",
-    totalCost: "0",
-    totalPrice: "0",
-    profit: "0",
-    profitPourcentage: "0",
+  useEffect(() => {
+    setForm((prev: AnyObj) => {
+      const next = {
+        ...prev,
+        totalPrice: String(fin.priceTot.toFixed(2)),
+        totalCost: String(fin.costTot.toFixed(2)),
+        profit: String(fin.profit.toFixed(2)),
+        profitPourcentage: String(fin.profitPct.toFixed(2)),
+      };
+      const changed =
+        next.totalPrice !== prev.totalPrice ||
+        next.totalCost !== prev.totalCost ||
+        next.profit !== prev.profit ||
+        next.profitPourcentage !== prev.profitPourcentage;
+      return changed ? next : prev;
+    });
+  }, [fin.priceTot, fin.costTot, fin.profit, fin.profitPct]);
 
-    // Carrier (normalized names)
-    carrierId: null,
-    carrierCompanyName: "",
-    carrierDispatcher: "",
-    carrierEmail: "",
-    carrierAddress: "",
-    carrierCompanyNumber: "",
+  const [nextIdAlloc, setNextIdAlloc] = useState<number | null>(null);
 
-    // Other
-    appointment: "",
-    codType: "COLLECT",
-    additionalInformation: "",
-    additionalShipper: "",
-    rating: 0,
-
-    // Generated numbers
-    pickupNumber: "",
-    dropoffNumber: "",
-
-    //freightItems
-
-     freightItems: [] as Array<{
-    id: string;
-    equipmentId?: number | null;
-    kind: string;             // e.g. Pallet / Piece
-    length: string;
-    width: string;
-    height: string;
-    dimUnit: "in" | "cm";
-    weightPerUnit: string;
-    weightUnit: "lb" | "kg";
-    quantity: string;
-  }>,
-});
-
-  /* ---------------------------------
-     Derived memo for react-select
+   /* ---------------------------------
+    Search arrows helpers
   ---------------------------------- */
-  const equipmentOptions = useMemo(
-    () => equipments.map((e) => ({ value: e.id, label: e.type })),
-    [equipments]
-  );
-  const equipmentValue = useMemo(
-    () => equipmentOptions.filter((o) => (form.equipmentIds ?? []).includes(o.value)),
-    [equipmentOptions, form.equipmentIds]
-  );
+
+
+    function idsByStatus(all: FakeLoad[], s: StatusValue): number[] {
+    return all.filter(r => r.status === s).map(r => r.id).sort((a,b) => a - b);
+  }
 
   /* ---------------------------------
-     One true fetchLoad
+     Freight helpers
+  ---------------------------------- */
+  const KG_TO_LB = 2.20462;
+  function toNumber(n: any) {
+    const x = Number(n);
+    return Number.isFinite(x) ? x : 0;
+  }
+  function computeFreightTotals(items: AnyObj[]) {
+    let totalQty = 0;
+    let totalWeightLb = 0;
+    const parts: string[] = [];
+    for (const it of items) {
+      const qty = toNumber(it.quantity);
+      const wPer = toNumber(it.weightPerUnit);
+      const w = it.weightUnit === "kg" ? wPer * KG_TO_LB : wPer;
+      totalQty += qty;
+      totalWeightLb += w * qty;
+      const unit = it.dimUnit || "in";
+      const label = it.kind || "Item";
+      if (qty && it.length && it.width && it.height) {
+        parts.push(`${qty}× ${it.length}×${it.width}×${it.height}${unit} (${label})`);
+      }
+    }
+    return {
+      totalQty,
+      totalWeightLb: Math.round(totalWeightLb * 100) / 100,
+      dimsString: parts.join("; "),
+    };
+  }
+
+  /* ---------------------------------
+     Fetch & Effects
   ---------------------------------- */
   const fetchLoad = useCallback(
     async (theId: string | number) => {
@@ -470,8 +753,10 @@ const [customs, setCustoms] = useState<{
             carrierEmail: data.carrier?.email ?? "",
             carrierAddress: data.carrier?.address ?? "",
             carrierCompanyNumber: data.carrier?.companyNumber ?? "",
-            // equipment
+            dispatcherId: data.dispatcherId ?? prev.dispatcherId ?? null,
+            accountManagerId: data.accountManagerId ?? prev.accountManagerId ?? null,
             equipmentIds: Array.isArray(data.equipements) ? data.equipements.map((eq: any) => eq.id) : [],
+            codType: data.codType || prev.codType || "COLLECT",
           };
         });
         setStatus(fixStatus(data?.status));
@@ -483,75 +768,33 @@ const [customs, setCustoms] = useState<{
     []
   );
 
-   /* ---------------------------------
-     fo dimensions
-  ---------------------------------- */
-  const KG_TO_LB = 2.20462;
-
-function toNumber(n: any) {
-  const x = Number(n);
-  return Number.isFinite(x) ? x : 0;
-}
-
-function computeFreightTotals(items: AnyObj[]) {
-  let totalQty = 0;
-  let totalWeightLb = 0;
-
-  const parts: string[] = [];
-
-  for (const it of items) {
-    const qty = toNumber(it.quantity);
-    const wPer = toNumber(it.weightPerUnit);
-    const w = it.weightUnit === "kg" ? wPer * KG_TO_LB : wPer;
-
-    totalQty += qty;
-    totalWeightLb += w * qty;
-
-    // “2× 48×40×60in (Pallet)” style chunk
-    const unit = it.dimUnit || "in";
-    const label = it.kind || "Item";
-    if (qty && it.length && it.width && it.height) {
-      parts.push(`${qty}× ${it.length}×${it.width}×${it.height}${unit} (${label})`);
-    }
-  }
-
-  return {
-    totalQty,
-    totalWeightLb: Math.round(totalWeightLb * 100) / 100,
-    dimsString: parts.join("; "),
-  };
-}
-
-
-  /* ---------------------------------
-     Effects
-  ---------------------------------- */
-
   useEffect(() => {
     if (!id) {
-      api
-        .get("/loads/next-id")
-        .then((res) => setNextId(res.data))
-        .catch((err) => console.error("Failed to fetch next load ID", err));
+      api.get("/loads/next-id").then((res) => setNextId(res.data)).catch((err) => console.error("Failed to fetch next load ID", err));
     }
   }, [id]);
 
   useEffect(() => {
     (async () => {
       try {
-        const [clientRes, carrierRes, shipperRes, consigneeRes, equipRes] = await Promise.all([
+        const dispatcherReq = api.get("/dispatchers").catch(() => ({ data: [] }));
+        const accountMgrReq = api.get("/account-managers").catch(() => ({ data: [] }));
+        const [clientRes, carrierRes, shipperRes, consigneeRes, equipRes, dispRes, amRes] = await Promise.all([
           api.get("/clients"),
           api.get("/carriers"),
           api.get("/shippers"),
           api.get("/consignees"),
           api.get("/equipements"),
+          dispatcherReq,
+          accountMgrReq,
         ]);
         setClients(clientRes.data);
         setCarriers(carrierRes.data);
         setShippers(shipperRes.data);
         setConsignees(consigneeRes.data);
         setEquipments(equipRes.data);
-
+        setDispatchers(Array.isArray((dispRes as any)?.data) ? (dispRes as any).data : []);
+        setAccountManagers(Array.isArray((amRes as any)?.data) ? (amRes as any).data : []);
         if (id) await fetchLoad(id);
       } catch (err) {
         toast({ title: t("error"), description: t("error_loading") });
@@ -562,26 +805,7 @@ function computeFreightTotals(items: AnyObj[]) {
 
   useEffect(() => {
     if (!id) return;
-    const interval = setInterval(async () => {
-      try {
-        const res = await api.get(`/loads/${id}/status`);
-        const s = fixStatus(res.data.status);
-        setStatus(s);
-      } catch (err) {
-        console.error("Failed to fetch status", err);
-      }
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [id]);
-
-
-
-   const cost = Number(form.cost) || 0
-
-  useEffect(() => {
-    if (!id) return;
-    api
-      .get(`/loads/${id}/updates`)
+    api.get(`/loads/${id}/updates`)
       .then((res) => setUpdates(res.data))
       .catch(() => toast({ title: t("error"), description: t("error_loading") }));
   }, [id, t]);
@@ -589,7 +813,6 @@ function computeFreightTotals(items: AnyObj[]) {
   /* ---------------------------------
      Handlers
   ---------------------------------- */
-
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     if (name === "pickupDate" || name === "deliveryDate") {
@@ -606,36 +829,42 @@ function computeFreightTotals(items: AnyObj[]) {
     if (id) {
       try {
         await api.patch(`/loads/${id}/status`, { status: s });
-        if (s === "Delivered") setShowRatingModal(true);
       } catch (error) {
         console.error("Failed to update status", error);
         toast({ title: t("error"), description: t("submit_fail") });
       }
-    } else {
-      if (s === "Delivered") setShowRatingModal(true);
     }
   };
 
- const openCharges = async (type: "price" | "cost") => {
-  setChargeType(type);
+  const handleHeaderStatusChange = (value: string) => {
+    if (searchMode) {
+      if (value === SEARCH_STATUS_ANY) {
+        setSearchStatus("");
+        setForm((prev: AnyObj) => ({ ...prev, status: "" }));
+      } else {
+        setSearchStatus(value);
+        setForm((prev: AnyObj) => ({ ...prev, status: value }));
+      }
+      return;
+    }
+    handleStatusChange(value as StatusValue);
+  };
 
-  // reset first so we don't see stale rows when the sheet opens
-  setAdditionalCharges([]);
-  setShowCharges(true);
-
-  if (!id) return;
-
-  try {
-    const res = await api.get(`/loads/${id}/additional-charges?type=${type}`);
-    const rows = (Array.isArray(res.data) ? res.data : []).filter(
-      (c: any) => (Number(c?.amount) || 0) !== 0 || String(c?.name || "").trim() !== ""
-    );
-    setAdditionalCharges(rows);
-  } catch (err) {
-    console.error("Failed to fetch charges", err);
-  }
-};
-
+  const openCharges = async (type: "price" | "cost") => {
+    setChargeType(type);
+    setAdditionalCharges([]);
+    setShowCharges(true);
+    if (!id) return;
+    try {
+      const res = await api.get(`/loads/${id}/additional-charges?type=${type}`);
+      const rows = (Array.isArray(res.data) ? res.data : []).filter(
+        (c: any) => (Number(c?.amount) || 0) !== 0 || String(c?.name || "").trim() !== ""
+      );
+      setAdditionalCharges(rows);
+    } catch (err) {
+      console.error("Failed to fetch charges", err);
+    }
+  };
 
   const updateCharge = (index: number, field: "name" | "amount", value: string) => {
     setAdditionalCharges((prev) => {
@@ -653,85 +882,57 @@ function computeFreightTotals(items: AnyObj[]) {
     setAdditionalCharges((prev) => [...prev, { name: "", amount: 0, type: chargeType }]);
   };
 
-// helper: best-effort clear on server across different backends
-const tryClearCharges = async (loadId: string | number, type: "price" | "cost") => {
-  const attempt = async (fn: () => Promise<any>) => {
-    try {
-      await fn();
-      return true;
-    } catch (e: any) {
-      const sc = e?.response?.status;
-      if (sc === 401) throw e;              // bubble up auth issues
-      if ([400, 404, 405].includes(sc)) return false; // try next pattern
-      throw e;                              // unknown error -> stop
-    }
+  const tryClearCharges = async (loadId: string | number, type: "price" | "cost") => {
+    const attempt = async (fn: () => Promise<any>) => {
+      try { await fn(); return true; } catch (e: any) {
+        const sc = e?.response?.status;
+        if (sc === 401) throw e;
+        if ([400,404,405].includes(sc)) return false;
+        throw e;
+      }
+    };
+    if (await attempt(() => api.delete(`/loads/${loadId}/additional-charges`, { params: { type } }))) return;
+    if (await attempt(() => api.delete(`/loads/${loadId}/additional-charges/${type}`))) return;
+    if (await attempt(() => api.post(`/loads/${loadId}/additional-charges/clear`, { type }))) return;
+    if (await attempt(() => api.put(`/loads/${loadId}/additional-charges`, []))) return;
+    await attempt(() => api.post(`/loads/${loadId}/additional-charges`, []));
   };
 
-  // 1) DELETE with query ?type
-  if (await attempt(() => api.delete(`/loads/${loadId}/additional-charges`, { params: { type } }))) return;
-
-  // 2) DELETE with segment /:type
-  if (await attempt(() => api.delete(`/loads/${loadId}/additional-charges/${type}`))) return;
-
-  // 3) POST to a "clear" endpoint (common pattern)
-  if (await attempt(() => api.post(`/loads/${loadId}/additional-charges/clear`, { type }))) return;
-
-  // 4) PUT replace with empty list (idempotent)
-  if (await attempt(() => api.put(`/loads/${loadId}/additional-charges`, []))) return;
-
-  // 5) POST empty list (some servers interpret as replace)
-  await attempt(() => api.post(`/loads/${loadId}/additional-charges`, []));
-};
-
-const saveCharges = async () => {
-  // sanitize + drop blanks
-  const cleaned = additionalCharges
-    .map((c) => ({ ...c, name: String(c.name ?? "").trim() }))
-    .filter((c) => (Number(c.amount) || 0) !== 0 || c.name !== "");
-
-  try {
-    if (id) {
-      // clear existing server-side rows using robust fallback strategy
-      await tryClearCharges(id, chargeType);
-
-      // then (re)create if we still have any
-      if (cleaned.length) {
-        // try PUT (replace) first; fall back to POST (create/merge)
-        try {
-          await api.put(`/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
-        } catch (e: any) {
-          if (![400, 404, 405].includes(e?.response?.status)) throw e;
-          await api.post(`/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
+  const saveCharges = async () => {
+    const cleaned = additionalCharges
+      .map((c) => ({ ...c, name: String(c.name ?? "").trim() }))
+      .filter((c) => (Number(c.amount) || 0) !== 0 || c.name !== "");
+    try {
+      if (id) {
+        await tryClearCharges(id, chargeType);
+        if (cleaned.length) {
+          try {
+            await api.put(`/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
+          } catch (e: any) {
+            if (![400,404,405].includes(e?.response?.status)) throw e;
+            await api.post(`/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
+          }
         }
       }
+      const total = cleaned.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+      setForm((prev) => ({
+        ...prev,
+        ...(chargeType === "price"
+          ? { priceAdditionalCharges: String(total) }
+          : { costAdditionalCharges: String(total) }),
+      }));
+      setAdditionalCharges(cleaned);
+      setShowCharges(false);
+      toast({ title: "Success", description: cleaned.length ? "Charges saved." : "Charges cleared." });
+    } catch (error: any) {
+      if (error?.response?.status === 401) {
+        toast({ title: "Session expired", description: "Please sign in again." });
+      } else {
+        console.error(error);
+        toast({ title: "Error", description: "Failed to save charges." });
+      }
     }
-
-    // update UI totals
-    const total = cleaned.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-    setForm((prev) => ({
-      ...prev,
-      ...(chargeType === "price"
-        ? { priceAdditionalCharges: String(total) }
-        : { costAdditionalCharges: String(total) }),
-    }));
-
-    setAdditionalCharges(cleaned);
-    setShowCharges(false);
-
-    toast({
-      title: "Success",
-      description: cleaned.length ? "Charges saved." : "Charges cleared.",
-    });
-  } catch (error: any) {
-    if (error?.response?.status === 401) {
-      toast({ title: "Session expired", description: "Please sign in again." });
-    } else {
-      console.error(error);
-      toast({ title: "Error", description: "Failed to save charges." });
-    }
-  }
-};
-
+  };
 
   const postUpdate = async () => {
     if (!id || !newUpdate.trim()) return;
@@ -799,117 +1000,72 @@ const saveCharges = async () => {
     }
   };
 
-  const sendInvoice = async () => {
+  const openPodManager = async () => {
     if (!id) return;
     try {
-      await api.post(`/pdf/invoice/send/${id}`);
-      setInvoiceSent(true);
-      setMessage("✅ Invoice sent successfully!");
-      toast({ title: "Success", description: "Invoice sent to client successfully!" });
+      const res = await api.get(`/loads/${id}/pod-files`);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setPodFiles(list);
     } catch {
-      toast({ title: t("error"), description: t("send_invoice") });
-      setMessage("❌ Failed to send invoice.");
+      setPodFiles([]);
+    }
+    setShowPodSheet(true);
+  };
+
+  const downloadAllPod = async () => {
+    if (!id) return;
+    try {
+      const response = await api.get(`/loads/${id}/downloadpod`, { responseType: "blob" });
+      const blob = new Blob([response.data]);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `POD_${id}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast({ title: "Error", description: "Failed to download POD files." });
     }
   };
 
-  // --- money helpers & derived totals ---
-const toMoney = (n: number | string) => {
-  const v = Number(n) || 0;
-  return `$${v.toFixed(2)}`;
-};
-const num = (v: any) => Number(v) || 0;
-
-const fin = useMemo(() => {
-  const priceBase = num(form.price);
-  const priceAdd  = num(form.priceAdditionalCharges);
-  const priceTot  = priceBase + priceAdd;
-
-  const costBase  = num(form.cost);
-  const costAdd   = num(form.costAdditionalCharges);
-  const costTot   = costBase + costAdd;
-
-  const profit    = priceTot - costTot;
-  const profitPct = priceTot > 0 ? (profit / priceTot) * 100 : 0;
-
-  return { priceBase, priceAdd, priceTot, costBase, costAdd, costTot, profit, profitPct };
-}, [form.price, form.priceAdditionalCharges, form.cost, form.costAdditionalCharges]);
-
-// Keep the "right panel" in sync without manual math
-useEffect(() => {
-  setForm((prev: AnyObj) => {
-    const next = {
-      ...prev,
-      totalPrice: String(fin.priceTot.toFixed(2)),
-      totalCost: String(fin.costTot.toFixed(2)),
-      profit: String(fin.profit.toFixed(2)),
-      profitPourcentage: String(fin.profitPct.toFixed(2)),
+  // Convert form to payload
+  const formToPayload = (f: AnyObj) => {
+    const totals = computeFreightTotals(f.freightItems || []);
+    return {
+      ...f,
+      id: id ? parseInt(id) : undefined,
+      pickupDate: f.pickupDate instanceof Date ? f.pickupDate.toISOString() : null,
+      deliveryDate: f.deliveryDate instanceof Date ? f.deliveryDate.toISOString() : null,
+      price: Number(f.price) || 0,
+      cost: Number(f.cost) || 0,
+      costAdditionalCharges: Number(f.costAdditionalCharges) || 0,
+      priceAdditionalCharges: Number(f.priceAdditionalCharges) || 0,
+      totalCost: Number(f.totalCost) || 0,
+      totalPrice: Number(f.totalPrice) || 0,
+      profit: Number(f.profit) || 0,
+      profitPourcentage: String(f.profitPourcentage ?? "0"),
+      clientId: f.clientId ? Number(f.clientId) : null,
+      pickUpId: f.shipperId ? Number(f.shipperId) : null,
+      deliveryId: f.consigneeId ? Number(f.consigneeId) : null,
+      equipementIds: (f.equipmentIds ?? []).map((x: any) => Number(x)),
+      type: f.type,
+      dimensions: totals.dimsString,
+      weight: String(totals.totalWeightLb),
+      quantity: String(totals.totalQty),
+      carrier: { id: f.carrierId ?? null, rating: Number(carrierRating) || 0 }, // keep value, read-only view
+      dispatcherId: f.dispatcherId ?? null,
+      accountManagerId: f.accountManagerId ?? null,
+      status: fixStatus(f.status),
     };
-    // Avoid unnecessary state churn
-    const changed =
-      next.totalPrice !== prev.totalPrice ||
-      next.totalCost !== prev.totalCost ||
-      next.profit !== prev.profit ||
-      next.profitPourcentage !== prev.profitPourcentage;
-    return changed ? next : prev;
-  });
-}, [fin.priceTot, fin.costTot, fin.profit, fin.profitPct]);
-
-const removeCharge = (index: number) => {
-  setAdditionalCharges(prev => prev.filter((_, i) => i !== index));
-  // If you want immediate persistence when deleting, also call:
-  // saveCharges();
-};
-
-  /* ---------------------------------
-     Payload conversion & submit
-  ---------------------------------- */
-
- const formToPayload = (f: AnyObj) => {
-  const totals = computeFreightTotals(f.freightItems || []);
-
-  return {
-    ...f,
-    id: id ? parseInt(id) : undefined,
-    pickupDate: f.pickupDate instanceof Date ? f.pickupDate.toISOString() : null,
-    deliveryDate: f.deliveryDate instanceof Date ? f.deliveryDate.toISOString() : null,
-
-    // coerce numbers
-    price: Number(f.price) || 0,
-    cost: Number(f.cost) || 0,
-    costAdditionalCharges: Number(f.costAdditionalCharges) || 0,
-    priceAdditionalCharges: Number(f.priceAdditionalCharges) || 0,
-    totalCost: Number(f.totalCost) || 0,
-    totalPrice: Number(f.totalPrice) || 0,
-    profit: Number(f.profit) || 0,
-    profitPourcentage: String(f.profitPourcentage ?? "0"),
-
-    clientId: f.clientId ? Number(f.clientId) : null,
-    pickUpId: f.shipperId ? Number(f.shipperId) : null,
-    deliveryId: f.consigneeId ? Number(f.consigneeId) : null,
-    equipementIds: (f.equipmentIds ?? []).map((x: any) => Number(x)),
-    type: f.type,
-
-    // override flat fields with computed totals
-    dimensions: totals.dimsString,
-    weight: String(totals.totalWeightLb), // in lb
-    quantity: String(totals.totalQty),
-
-    carrier: {
-      id: f.carrierId ?? null,
-      rating: Number(f.rating ?? carrierRating) || 0,
-    },
-    status: fixStatus(f.status),
   };
-};
-
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const payload = formToPayload(form);
-
     try {
       let updatedLoadId: any = id;
-
       if (id) {
         const res = await api.put(`/loads/${id}`, payload);
         updatedLoadId = res.data.id || id;
@@ -920,7 +1076,6 @@ const removeCharge = (index: number) => {
         toast({ title: t("submit_success") });
         if (updatedLoadId) navigate(`/loads/${updatedLoadId}`);
       }
-
       if (updatedLoadId) {
         const full = await api.get(`/loads/${updatedLoadId}`);
         setForm((prev) => ({
@@ -938,682 +1093,871 @@ const removeCharge = (index: number) => {
     }
   };
 
+
+   /* ---------------------------------
+     Search helpers (new inline mode)
+  ---------------------------------- */
+
+  // When user clicks Search, wipe the form & enter search mode
+  const [searchMode, setSearchMode] = useState(false);
+  const [searchResults, setSearchResults] = useState<FakeLoad[]>([]);
+
+  useEffect(() => {
+    if (!searchMode) setSearchStatus("");
+  }, [searchMode]);
+
+  const searchDraft = useMemo(() => {
+    const normalize = (value?: string) => (value ?? "").trim().toLowerCase();
+    return {
+      loadId: (form.trackingNumber ?? "").trim(),
+      company: normalize(form.shipperCompanyName),
+      contact: normalize(form.shipperContact),
+      carrier: normalize(form.carrierCompanyName),
+      pickupNumber: normalize(form.pickupNumber),
+      dropoffNumber: normalize(form.dropoffNumber),
+      status: searchMode ? (searchStatus || "").toLowerCase() : "",
+    };
+  }, [
+    form.trackingNumber,
+    form.shipperCompanyName,
+    form.shipperContact,
+    form.carrierCompanyName,
+    form.pickupNumber,
+    form.dropoffNumber,
+    searchMode,
+    searchStatus,
+  ]);
+
+  const searchFiltersFilled = useMemo(
+    () => Object.values(searchDraft).some((value) => value.length > 0),
+    [searchDraft]
+  );
+
+  const hasPendingSearch = searchMode && searchFiltersFilled;
+
+  const runInlineSearch = useCallback(() => {
+    const { loadId, company, contact, carrier, pickupNumber, dropoffNumber, status } = searchDraft;
+    const results = FAKE_LOADS.filter((load) => {
+      if (loadId) return String(load.id) === loadId;
+      if (company && !load.clientCompany.toLowerCase().includes(company)) return false;
+      if (contact && !load.contact.toLowerCase().includes(contact)) return false;
+      if (carrier && !load.carrier.toLowerCase().includes(carrier)) return false;
+      if (pickupNumber && !String(load.pickupNumber ?? "").toLowerCase().includes(pickupNumber)) return false;
+      if (dropoffNumber && !String(load.dropoffNumber ?? "").toLowerCase().includes(dropoffNumber)) return false;
+      if (status && load.status.toLowerCase() !== status) return false;
+      return true;
+    });
+    setSearchResults(results);
+    setSearchSubmitted(true);
+    return results;
+  }, [searchDraft]);
+
+  const handleSearchClick = () => {
+    if (!searchMode) {
+      preSearchFormRef.current = { ...form };
+      preSearchLoadIdRef.current = id ?? null;
+      setForm(buildBlankSearchForm(form));
+      setSearchResults([]);
+      setSearchMode(true);
+      setSearchStatus("");
+      setSearchSubmitted(false);
+      toast({
+        title: "Search mode activated",
+        description: "Fill out the fields you want to filter by, then press Submit.",
+      });
+      return;
+    }
+
+    if (!searchFiltersFilled) {
+      toast({
+        title: "Nothing to submit",
+        description: "Enter at least one filter before submitting your search.",
+      });
+      return;
+    }
+
+    const results = runInlineSearch();
+    toast({
+      title: "Search submitted",
+      description: `✅ Found ${results.length} load${results.length === 1 ? "" : "s"} matching your search.`,
+    });
+  };
+
+  const handleClearSearch = () => {
+    if (!searchMode) return;
+    const originForm = preSearchFormRef.current;
+    const originLoadId = preSearchLoadIdRef.current;
+    const currentLoadKey = id ?? "__new__";
+    const originLoadKey = originLoadId ?? "__new__";
+    const stayedOnOrigin = currentLoadKey === originLoadKey;
+    const shouldRestoreOrigin = originForm && (!searchSubmitted || stayedOnOrigin);
+
+    if (shouldRestoreOrigin && originForm) {
+      setForm(originForm);
+    }
+
+    setSearchMode(false);
+    setSearchResults([]);
+    setSearchSubmitted(false);
+    setSearchStatus("");
+
+    if (!searchSubmitted && originLoadId && originLoadId !== id) {
+      navigate(`/loads/${originLoadId}`);
+    }
+
+    preSearchFormRef.current = null;
+    preSearchLoadIdRef.current = null;
+
+    toast({
+      title: "Search cleared",
+      description: "Returned to normal form mode.",
+    });
+  };
+
+  /* ---------------------------------
+     Map & customs helpers
+  ---------------------------------- */
+  const mapsUrl =
+    `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(form.shipperPostalCode || "")}` +
+    `&destination=${encodeURIComponent(form.consigneePostalCode || "")}`;
+
+  const shipC = (form.shipperCountry || "").toUpperCase();
+  const consC  = (form.consigneeCountry || "").toUpperCase();
+  const isCAorUS = (c: string) => c === "CANADA" || c === "USA";
+  const isCrossBorder = shipC && consC && shipC !== consC && isCAorUS(shipC) && isCAorUS(consC);
+  const customsDirection = isCrossBorder ? (consC === "USA" ? "US Import (CAN → USA)" : "Canada Import (USA → CAN)") : "";
+  const papsParsLabel = !isCrossBorder ? "PAPS / PARS" : (consC === "USA" ? "PAPS" : "PARS");
+
+  /* ---------------------------------
+     Navigation arrows (left/right center)
+  ---------------------------------- */
+  const goPrev = () => {
+    const currentId = id ? Number(id) : null;
+    if (!currentId) return;
+    // choose the pool: if search mode active and has results, limit to those,
+    // otherwise all FAKE_LOADS
+    const pool = searchMode && searchResults.length ? searchResults : FAKE_LOADS;
+    const sameStatusIds = idsByStatus(pool, status);
+    const idx = sameStatusIds.indexOf(currentId);
+    if (idx <= 0) return;
+    navigate(`/loads/${sameStatusIds[idx - 1]}`);
+  };
+
+  const goNext = () => {
+    const currentId = id ? Number(id) : null;
+    if (!currentId) return;
+    const pool = searchMode && searchResults.length ? searchResults : FAKE_LOADS;
+    const sameStatusIds = idsByStatus(pool, status);
+    const idx = sameStatusIds.indexOf(currentId);
+    if (idx < 0 || idx >= sameStatusIds.length - 1) return;
+    navigate(`/loads/${sameStatusIds[idx + 1]}`);
+  };
+
+  /* ---------------------------------
+     Derived memo for react-select
+  ---------------------------------- */
+  const equipmentOptions = useMemo(
+    () => equipments.map((e) => ({ value: e.id, label: e.type })),
+    [equipments]
+  );
+  const equipmentValue = useMemo(
+    () => equipmentOptions.filter((o) => (form.equipmentIds ?? []).includes(o.value)),
+    [equipmentOptions, form.equipmentIds]
+  );
+
   /* ---------------------------------
      Selected consignee
   ---------------------------------- */
   const selectedConsignee = consignees.find((c) => c.id === form.consigneeId);
+  const headerStatusValue = searchMode ? (searchStatus || SEARCH_STATUS_ANY) : status;
 
   /* ---------------------------------
      Render
   ---------------------------------- */
-
-const mapsUrl =
-  `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(form.shipperPostalCode || "")}` +
-  `&destination=${encodeURIComponent(form.consigneePostalCode || "")}`;
-
-// NEW: cross-border helpers
-const shipC = (form.shipperCountry || "").toUpperCase();
-const consC  = (form.consigneeCountry || "").toUpperCase();
-const isCAorUS = (c: string) => c === "CANADA" || c === "USA";
-const isCrossBorder =
-  shipC && consC && shipC !== consC && isCAorUS(shipC) && isCAorUS(consC);
-
-// Direction is relative to the destination country's import side
-const customsDirection =
-  isCrossBorder
-    ? (consC === "USA" ? "US Import (CAN → USA)" : "Canada Import (USA → CAN)")
-    : "";
-
-// PAPS for US-bound imports, PARS for Canada-bound imports
-const papsParsLabel =
-  !isCrossBorder ? "PAPS / PARS" : (consC === "USA" ? "PAPS" : "PARS");
-
-
   return (
-    <div className="max-w-[1400px] mx-auto mt-4 p-2 space-y-4">
-      {/* Header with Mini Checklist */}
-      <PageHeader
-        id={id}
-        nextId={nextId}
-        status={status}
-        onStatusChange={handleStatusChange}
-        onSave={handleSubmit}
-        onDownloadLC={downloadPdf}
-        onDownloadBOL={downloadBillOfLading}
-        onInvoice={viewInvoice}
-      />
-
-      {/* Top row: General (left) + Carrier (right) — equal height */}
-{/* Top row: General (70%) + Carrier (30%) */}
-<div className="flex w-full items-stretch gap-4">
-  {/* GENERAL (70%) */}
-  <SectionCard title="General" className="basis-[70%]">
-    {/* Row 1: Equipment - Type - Client */}
-    <div className="grid gap-3 md:grid-cols-3">
-      {/* Equipment multiselect */}
-      <div>
-        <label className="block text-xs font-medium mb-1">Equipment</label>
-        <ReactSelect
-          isMulti
-          options={equipmentOptions}
-          value={equipmentValue}
-          onChange={(selected: any) =>
-            setForm((p: AnyObj) => ({
-              ...p,
-              equipmentIds: (selected ?? []).map((o: any) => o.value),
-            }))
+    <div className={`max-w-[1400px] mx-auto mt-4 p-2 space-y-4 ${isPopupMode ? "!max-w-none" : ""}`}>
+      {isPopupMode && (
+        <style id="__popup_chrome_hide">{`
+          body[data-hide-chrome="true"] [data-app-chrome="topbar"],
+          body[data-hide-chrome="true"] [data-app-chrome="sidebar"],
+          body[data-hide-chrome="true"] .app-topbar,
+          body[data-hide-chrome="true"] .app-sidebar,
+          body[data-hide-chrome="true"] header,
+          body[data-hide-chrome="true"] nav,
+          body[data-hide-chrome="true"] aside { display: none !important; }
+          body[data-hide-chrome="true"] main,
+          body[data-hide-chrome="true"] #root,
+          body[data-hide-chrome="true"] .content,
+          body[data-hide-chrome="true"] [data-app-content] {
+            margin: 0 !important; padding: 0 !important; max-width: 100% !important; width: 100% !important;
           }
-        />
-      </div>
+          body[data-hide-chrome="true"] { background: white !important; overflow: auto !important; }
+        `}</style>
+      )}
 
-      {/* Type */}
-      <div>
-        <label className="block text-xs font-medium mb-1">Type</label>
-        <Select
-          value={form.type}
-          onValueChange={(val) => setForm((p: AnyObj) => ({ ...p, type: val }))}
-        >
-          <SelectTrigger className="h-9">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="LTL">LTL</SelectItem>
-            <SelectItem value="FTL">FTL</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
 
-      {/* Client */}
-      <div>
-        <label className="block text-xs font-medium mb-1">{t("client")}</label>
-        <AutocompleteInput
-          value={
-            clients.find((c) => c.id === form.clientId)
-              ? { id: form.clientId, label: clients.find((c) => c.id === form.clientId)?.companyName }
-              : null
-          }
-          onChange={(val) => setForm((p: AnyObj) => ({ ...p, clientId: val?.id ?? null }))}
-          suggestions={clients.map((c) => ({ id: c.id, label: c.companyName }))}
-        />
-      </div>
-    </div>
 
-    {/* Row 2: Pickup - Dropoff - Purchase Order */}
-    <div className="mt-3 grid gap-3 md:grid-cols-3">
-      <div>
-        <label className="block text-xs font-medium mb-1">Pickup Number</label>
-        <Input value={form.pickupNumber} readOnly className="h-9 bg-gray-100" />
-      </div>
-      <div>
-        <label className="block text-xs font-medium mb-1">Dropoff Number</label>
-        <Input value={form.dropoffNumber} readOnly className="h-9 bg-gray-100" />
-      </div>
-      <div>
-        <label className="block text-xs font-medium mb-1">{t("purchaseOrder")}</label>
-        <Input
-          name="purchaseOrder"
-          value={form.purchaseOrder || ""}
-          onChange={handleChange}
-          className="h-9"
-        />
-      </div>
-    </div>
-  </SectionCard>
-
-{/* CHECKLIST (replaces Carrier spot) */}
-<SectionCard title="Checklist" className="basis-[30%] flex-shrink-0 self-stretch">
-  {(() => {
-    const loadKeyForChecklist =
-      (typeof form?.loadId === "string" && form.loadId) ||
-      (typeof form?.loadId === "number" && String(form.loadId)) ||
-      (id ?? nextId ?? "new-load");
-
-    return (
-      <ChecklistTaskViewer
-  loadKey={String(id ?? nextId ?? "new-load")}
-  origin={(form.shipperCountry || "").toUpperCase()}
-  destination={(form.consigneeCountry || "").toUpperCase()}
-  equipmentIds={form.equipmentIds || []}
-  type={form.type ? [form.type] : []}
-  originProvince={form.shipperProvince || ""}          // will be sent ("" if none)
-  destinationProvince={form.consigneeProvince || ""}   // will be sent ("" if none)
-  clientId={form.clientId ? Number(form.clientId) : 0} // will be sent (0 if none)
+      {/* Header */}
+<PageHeader
+  id={id}
+  nextId={nextId}
+  status={headerStatusValue}
+  loadIdValue={form.trackingNumber || ""}
+  onLoadIdChange={(value) =>
+    setForm((prev: AnyObj) => ({
+      ...prev,
+      trackingNumber: value,
+    }))
+  }
+  onStatusChange={handleHeaderStatusChange}
+  onSave={handleSubmit}
+  onDownloadLC={downloadPdf}
+  onDownloadBOL={downloadBillOfLading}
+  onInvoice={viewInvoice}
+  onOpenPodManager={openPodManager}
+  onDownloadAllPod={downloadAllPod}
+  onOpenTaskSheet={() => setOpenTask(true)}
+  searchMode={searchMode}
+  onClickSearch={handleSearchClick}
+  onCancelSearch={handleClearSearch}
+  hasPendingSearch={hasPendingSearch}    // 🟢 ready-to-submit flag for button state
+  goPrev={goPrev}
+  goNext={goNext}
 />
 
-    );
-  })()}
-</SectionCard>
-</div>
-
-
-{/* Carrier details popup (sheet) — non-modal, ignore outside clicks from the opener */}
-<Sheet open={showCarrierDetails} onOpenChange={setShowCarrierDetails} modal={false}>
-  <SheetContent
-    side="right"
-    className="w-[420px] sm:w-[520px]"
-    // stop the initial click from immediately closing the sheet
-    onPointerDownOutside={(e) => e.preventDefault()}
-    onInteractOutside={(e) => e.preventDefault()}
-    onEscapeKeyDown={(e) => e.preventDefault()} // optional: disable ESC-close if you want
-  >
- <SheetHeader>
-  <SheetTitle>Carrier — Details</SheetTitle>
-  <SheetDescription className="sr-only">View and edit carrier contact information.</SheetDescription>
-</SheetHeader>
-
-
-    <div className="mt-4 grid gap-3">
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs font-medium mb-1">Contact</label>
-          <Input
-            name="carrierDispatcher"
-            value={form.carrierDispatcher || ""}
-            onChange={handleChange}
-            className="h-9"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium mb-1">Company Number</label>
-          <Input
-            name="carrierCompanyNumber"
-            value={form.carrierCompanyNumber || ""}
-            onChange={handleChange}
-            className="h-9"
-          />
-        </div>
-      </div>
-
-      <div>
-        <label className="block text-xs font-medium mb-1">Address</label>
-        <Input
-          name="carrierAddress"
-          value={form.carrierAddress || ""}
-          onChange={handleChange}
-          className="h-9"
-        />
-      </div>
-
-      <div>
-        <label className="block text-xs font-medium mb-1">Email</label>
-        <Input
-          name="carrierEmail"
-          value={form.carrierEmail || ""}
-          onChange={handleChange}
-          className="h-9"
-        />
-      </div>
-    </div>
-  </SheetContent>
-</Sheet>
-
-{/* Appointment side panel */}
-<Sheet open={showAppointmentSheet} onOpenChange={setShowAppointmentSheet}>
-  <SheetContent side="right" className="w-[420px] sm:w-[520px]">
-<SheetHeader>
-  <SheetTitle>Appointments</SheetTitle>
-  <SheetDescription className="sr-only">Manage pickup and delivery appointment date and time.</SheetDescription>
-</SheetHeader>
-
-
-    <div className="mt-4 space-y-5">
-      {/* Pickup appointment */}
-      <div className="rounded-2xl border p-3">
-        <div className="text-sm font-medium mb-2">Pick-up appointment</div>
-        <div className="grid grid-cols-2 gap-3">
+      {/* Top row: General */}
+      <SectionCard title="General" className="basis-[70%]">
+        {/* Row 1: Equipment - Client - COD Type - Type */}
+        <div className="grid gap-3 md:grid-cols-4">
+          {/* Equipment multiselect */}
           <div>
-            <label className="block text-xs font-medium mb-1">Date</label>
-            <Input
-              name="pickupDate"
-              type="date"
-              value={toInputDate(form.pickupDate)}
-              onChange={handleChange}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">Time</label>
-            <Input
-              type="time"
-              value={form.startShippingHours || ""}
-              onChange={(e) =>
+            <label className="block text-xs font-medium mb-1">Equipment</label>
+            <ReactSelect
+              isMulti
+              options={equipmentOptions}
+              value={equipmentValue}
+              onChange={(selected: any) =>
                 setForm((p: AnyObj) => ({
                   ...p,
-                  startShippingHours: e.target.value,
-                  appointment: "yes",
+                  equipmentIds: (selected ?? []).map((o: any) => o.value),
                 }))
               }
             />
           </div>
-        </div>
-      </div>
 
-      {/* Delivery appointment */}
-      <div className="rounded-2xl border p-3">
-        <div className="text-sm font-medium mb-2">Delivery appointment</div>
-        <div className="grid grid-cols-2 gap-3">
+          {/* Client */}
           <div>
-            <label className="block text-xs font-medium mb-1">Date</label>
-            <Input
-              name="deliveryDate"
-              type="date"
-              value={toInputDate(form.deliveryDate)}
-              onChange={handleChange}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">Time</label>
-            <Input
-              type="time"
-              value={form.startReceivingHours || ""}
-              onChange={(e) =>
-                setForm((p: AnyObj) => ({
-                  ...p,
-                  startReceivingHours: e.target.value,
-                  appointment: "yes",
-                }))
+            <label className="block text-xs font-medium mb-1">{t("client")}</label>
+            <AutocompleteInput
+              value={
+                clients.find((c) => c.id === form.clientId)
+                  ? { id: form.clientId, label: clients.find((c) => c.id === form.clientId)?.companyName }
+                  : null
               }
+              onChange={(val) => setForm((p: AnyObj) => ({ ...p, clientId: val?.id ?? null }))}
+              suggestions={clients.map((c) => ({ id: c.id, label: c.companyName }))}
+            />
+          </div>
+
+          {/* COD Type */}
+          <div>
+            <label className="block text-xs font-medium mb-1">COD Type</label>
+            <Select
+              value={form.codType}
+              onValueChange={(val) => setForm((p: AnyObj) => ({ ...p, codType: val }))}
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="COLLECT">Collect</SelectItem>
+                <SelectItem value="COD">COD</SelectItem>
+                <SelectItem value="PREPAID">Prepaid</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Type */}
+          <div>
+            <label className="block text-xs font-medium mb-1">Type</label>
+            <Select
+              value={form.type}
+              onValueChange={(val) => setForm((p: AnyObj) => ({ ...p, type: val }))}
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="LTL">LTL</SelectItem>
+                <SelectItem value="FTL">FTL</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {/* Row 2: Pickup - Dropoff - Purchase Order */}
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          <div>
+            <label className="block text-xs font-medium mb-1">Pickup Number</label>
+            <Input
+              name="pickupNumber"
+              value={form.pickupNumber || ""}
+              onChange={handleChange}
+              readOnly={!searchMode}
+              className={`h-9 ${searchMode ? "" : "bg-gray-100"}`}
+              placeholder={searchMode ? "Enter pickup number" : undefined}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Dropoff Number</label>
+            <Input
+              name="dropoffNumber"
+              value={form.dropoffNumber || ""}
+              onChange={handleChange}
+              readOnly={!searchMode}
+              className={`h-9 ${searchMode ? "" : "bg-gray-100"}`}
+              placeholder={searchMode ? "Enter dropoff number" : undefined}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">{t("purchaseOrder")}</label>
+            <Input
+              name="purchaseOrder"
+              value={form.purchaseOrder || ""}
+              onChange={handleChange}
+              className="h-9"
             />
           </div>
         </div>
-      </div>
-    </div>
-  </SheetContent>
-</Sheet>
+      </SectionCard>
 
-{/* Freight lines side panel */}
-<Sheet open={showFreightSheet} onOpenChange={setShowFreightSheet}>
-  <SheetContent side="right" className="w-[720px] sm:w-[820px] max-w-[95vw]">
-    <SheetHeader>
-      <SheetTitle>Freight Dimensions</SheetTitle>
-      <SheetDescription className="sr-only">
-        Add pallets or pieces with dimensions, units, weights, and quantities.
-      </SheetDescription>
-    </SheetHeader>
+      {/* Carrier details popup (sheet) — rating is READ-ONLY view */}
+      <Sheet open={showCarrierDetails} onOpenChange={setShowCarrierDetails}>
+        <SheetContent side="right" className="w-[420px] sm:w-[520px]">
+          <SheetHeader>
+            <SheetTitle>Carrier — Details</SheetTitle>
+            <SheetDescription className="sr-only">View carrier contact information and rating.</SheetDescription>
+          </SheetHeader>
 
-    <div className="mt-4 space-y-3">
-      {(form.freightItems || []).map((it: AnyObj, idx: number) => (
-        <div key={it.id} className="rounded-xl border p-3 bg-white space-y-3">
-          {/* Card header with Qty + Delete */}
-          <div className="flex items-center justify-between">
-            <div className="text-xs font-medium text-gray-600">Line {idx + 1}</div>
-            <div className="flex items-center gap-2">
-              <div className="w-[90px]">
-                <label className="block text-[11px] font-medium mb-1">Qty</label>
+          <div className="mt-4 grid gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Contact</label>
                 <Input
-                  value={it.quantity || "1"}
-                  onChange={(e) =>
-                    setForm((p: AnyObj) => {
-                      const items = [...(p.freightItems || [])];
-                      items[idx] = { ...items[idx], quantity: e.target.value };
-                      return { ...p, freightItems: items };
-                    })
-                  }
-                  className="h-9 text-right"
-                  placeholder="1"
+                  name="carrierDispatcher"
+                  value={form.carrierDispatcher || ""}
+                  onChange={handleChange}
+                  className="h-9"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Company Number</label>
+                <Input
+                  name="carrierCompanyNumber"
+                  value={form.carrierCompanyNumber || ""}
+                  onChange={handleChange}
+                  className="h-9"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium mb-1">Address</label>
+              <Input
+                name="carrierAddress"
+                value={form.carrierAddress || ""}
+                onChange={handleChange}
+                className="h-9"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium mb-1">Email</label>
+              <Input
+                name="carrierEmail"
+                value={form.carrierEmail || ""}
+                onChange={handleChange}
+                className="h-9"
+              />
+            </div>
+
+            {/* Overall rating (read-only stars) */}
+            <div className="pt-2">
+              <div className="text-xs font-medium mb-1">Overall Rating</div>
+              <div aria-label="Overall rating" className="text-2xl leading-none select-none">
+                {[1,2,3,4,5].map((s) => (
+                  <span key={s} className={s <= carrierRating ? "text-yellow-500" : "text-gray-300"}>★</span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Appointment side panel */}
+      <Sheet open={showAppointmentSheet} onOpenChange={setShowAppointmentSheet}>
+        <SheetContent side="right" className="w-[420px] sm:w-[520px]">
+          <SheetHeader>
+            <SheetTitle>Appointments</SheetTitle>
+            <SheetDescription className="sr-only">Manage pickup and delivery appointment date and time.</SheetDescription>
+          </SheetHeader>
+
+          <div className="mt-4 space-y-5">
+            {/* Pickup appointment */}
+            <div className="rounded-2xl border p-3">
+              <div className="text-sm font-medium mb-2">Pick-up appointment</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">{t("pickupDate")}</label>
+                  <Input
+                    name="pickupDate"
+                    type="date"
+                    value={toInputDate(form.pickupDate)}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Time</label>
+                  <Input
+                    type="time"
+                    value={form.startShippingHours || ""}
+                    onChange={(e) =>
+                      setForm((p: AnyObj) => ({
+                        ...p,
+                        startShippingHours: e.target.value,
+                        appointment: "yes",
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Delivery appointment */}
+            <div className="rounded-2xl border p-3">
+              <div className="text-sm font-medium mb-2">Delivery appointment</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">{t("deliveryDate")}</label>
+                  <Input
+                    name="deliveryDate"
+                    type="date"
+                    value={toInputDate(form.deliveryDate)}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Time</label>
+                  <Input
+                    type="time"
+                    value={form.startReceivingHours || ""}
+                    onChange={(e) =>
+                      setForm((p: AnyObj) => ({
+                        ...p,
+                        startReceivingHours: e.target.value,
+                        appointment: "yes",
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Freight lines side panel */}
+      <Sheet open={showFreightSheet} onOpenChange={setShowFreightSheet}>
+        <SheetContent side="right" className="w-[720px] sm:w-[820px] max-w-[95vw]">
+          <SheetHeader>
+            <SheetTitle>Freight Dimensions</SheetTitle>
+            <SheetDescription className="sr-only">Add pallets or pieces.</SheetDescription>
+          </SheetHeader>
+
+          <div className="mt-4 space-y-3">
+            {(form.freightItems || []).map((it: AnyObj, idx: number) => (
+              <div key={it.id} className="rounded-xl border p-3 bg-white space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-medium text-gray-600">Line {idx + 1}</div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-[90px]">
+                      <label className="block text-[11px] font-medium mb-1">Qty</label>
+                      <Input
+                        value={it.quantity || "1"}
+                        onChange={(e) =>
+                          setForm((p: AnyObj) => {
+                            const items = [...(p.freightItems || [])];
+                            items[idx] = { ...items[idx], quantity: e.target.value };
+                            return { ...p, freightItems: items };
+                          })
+                        }
+                        className="h-9 text-right"
+                        placeholder="1"
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() =>
+                        setForm((p: AnyObj) => ({
+                          ...p,
+                          freightItems: (p.freightItems || []).filter((x: AnyObj) => x.id !== it.id),
+                        }))
+                      }
+                      aria-label="Remove line"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Commodity */}
+                <div>
+                  <label className="block text-xs font-medium mb-1">Commodity</label>
+                  <Input
+                    value={it.kind || ""}
+                    onChange={(e) =>
+                      setForm((p: AnyObj) => {
+                        const items = [...(p.freightItems || [])];
+                        items[idx] = { ...items[idx], kind: e.target.value };
+                        return { ...p, freightItems: items };
+                      })
+                    }
+                    placeholder="e.g. Pallet / Cartons"
+                    className="h-9"
+                  />
+                </div>
+
+                {/* Dimensions */}
+                <div>
+                  <label className="block text-xs font-medium mb-1">Dimensions (L × W × H)</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <Input
+                      placeholder="L"
+                      value={it.length || ""}
+                      onChange={(e) =>
+                        setForm((p: AnyObj) => {
+                          const items = [...(p.freightItems || [])];
+                          items[idx] = { ...items[idx], length: e.target.value };
+                          return { ...p, freightItems: items };
+                        })
+                      }
+                      className="h-9"
+                    />
+                    <Input
+                      placeholder="W"
+                      value={it.width || ""}
+                      onChange={(e) =>
+                        setForm((p: AnyObj) => {
+                          const items = [...(p.freightItems || [])];
+                          items[idx] = { ...items[idx], width: e.target.value };
+                          return { ...p, freightItems: items };
+                        })
+                      }
+                      className="h-9"
+                    />
+                    <Input
+                      placeholder="H"
+                      value={it.height || ""}
+                      onChange={(e) =>
+                        setForm((p: AnyObj) => {
+                          const items = [...(p.freightItems || [])];
+                          items[idx] = { ...items[idx], height: e.target.value };
+                          return { ...p, freightItems: items };
+                        })
+                      }
+                      className="h-9"
+                    />
+                  </div>
+                </div>
+
+                {/* Weight */}
+                <div>
+                  <label className="block text-xs font-medium mb-1">Weight</label>
+                  <div className="grid grid-cols-[1fr_120px] gap-2">
+                    <Input
+                      placeholder="e.g. 500"
+                      value={it.weightPerUnit || ""}
+                      onChange={(e) =>
+                        setForm((p: AnyObj) => {
+                          const items = [...(p.freightItems || [])];
+                          items[idx] = { ...items[idx], weightPerUnit: e.target.value };
+                          return { ...p, freightItems: items };
+                        })
+                      }
+                      className="h-9"
+                    />
+                    <Select
+                      value={it.weightUnit || "lb"}
+                      onValueChange={(val) =>
+                        setForm((p: AnyObj) => {
+                          const items = [...(p.freightItems || [])];
+                          items[idx] = { ...items[idx], weightUnit: val as "lb" | "kg" };
+                          return { ...p, freightItems: items };
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="lb">lb</SelectItem>
+                        <SelectItem value="kg">kg</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {/* Add line */}
+            <div className="pt-2">
               <Button
                 type="button"
                 variant="outline"
-                size="icon"
-                onClick={() =>
-                  setForm((p: AnyObj) => ({
-                    ...p,
-                    freightItems: (p.freightItems || []).filter((x: AnyObj) => x.id !== it.id),
-                  }))
-                }
-                aria-label="Remove line"
+                onClick={() => {
+                  setForm((p: AnyObj) => {
+                    const current = Array.isArray(p.freightItems) ? p.freightItems : [];
+                    const next = [
+                      ...current,
+                      {
+                        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                        equipmentId: null,
+                        kind: "Pallet",
+                        length: "",
+                        width: "",
+                        height: "",
+                        dimUnit: "in",
+                        weightPerUnit: "",
+                        weightUnit: "lb",
+                        quantity: "1",
+                      },
+                    ];
+                    return { ...p, freightItems: next };
+                  });
+                }}
+                className="gap-2"
               >
-                <Trash2 className="h-4 w-4" />
+                <Plus className="h-4 w-4" /> Add line
               </Button>
             </div>
-          </div>
 
-          {/* 1) Commodity */}
-          <div>
-            <label className="block text-xs font-medium mb-1">Commodity</label>
-            <Input
-              value={it.kind || ""}
-              onChange={(e) =>
-                setForm((p: AnyObj) => {
-                  const items = [...(p.freightItems || [])];
-                  items[idx] = { ...items[idx], kind: e.target.value };
-                  return { ...p, freightItems: items };
-                })
-              }
-              placeholder="e.g. Pallet / Cartons"
-              className="h-9"
-            />
-          </div>
-
-          {/* 2) Dimensions (L × W × H) */}
-          <div>
-            <label className="block text-xs font-medium mb-1">Dimensions (L × W × H)</label>
-            <div className="grid grid-cols-3 gap-2">
-              <Input
-                placeholder="L"
-                value={it.length || ""}
-                onChange={(e) =>
-                  setForm((p: AnyObj) => {
-                    const items = [...(p.freightItems || [])];
-                    items[idx] = { ...items[idx], length: e.target.value };
-                    return { ...p, freightItems: items };
-                  })
-                }
-                className="h-9"
-              />
-              <Input
-                placeholder="W"
-                value={it.width || ""}
-                onChange={(e) =>
-                  setForm((p: AnyObj) => {
-                    const items = [...(p.freightItems || [])];
-                    items[idx] = { ...items[idx], width: e.target.value };
-                    return { ...p, freightItems: items };
-                  })
-                }
-                className="h-9"
-              />
-              <Input
-                placeholder="H"
-                value={it.height || ""}
-                onChange={(e) =>
-                  setForm((p: AnyObj) => {
-                    const items = [...(p.freightItems || [])];
-                    items[idx] = { ...items[idx], height: e.target.value };
-                    return { ...p, freightItems: items };
-                  })
-                }
-                className="h-9"
-              />
+            {/* Totals preview */}
+            <div className="mt-4 rounded-xl border p-3 bg-gray-50">
+              {(() => {
+                const { totalQty, totalWeightLb, dimsString } = computeFreightTotals(form.freightItems || []);
+                return (
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span>Dimensions</span>
+                      <span className="truncate max-w-[60%] text-right">{dimsString || "—"}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Total Weight</span>
+                      <span>{totalWeightLb || 0} lb</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Total Quantity</span>
+                      <span>{totalQty || 0}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
+        </SheetContent>
+      </Sheet>
 
-          {/* 3) Weight + Unit */}
-          <div>
-            <label className="block text-xs font-medium mb-1">Weight</label>
-            <div className="grid grid-cols-[1fr_120px] gap-2">
-              <Input
-                placeholder="e.g. 500"
-                value={it.weightPerUnit || ""}
-                onChange={(e) =>
-                  setForm((p: AnyObj) => {
-                    const items = [...(p.freightItems || [])];
-                    items[idx] = { ...items[idx], weightPerUnit: e.target.value };
-                    return { ...p, freightItems: items };
-                  })
-                }
-                className="h-9"
-              />
-              <Select
-                value={it.weightUnit || "lb"}
-                onValueChange={(val) =>
-                  setForm((p: AnyObj) => {
-                    const items = [...(p.freightItems || [])];
-                    items[idx] = { ...items[idx], weightUnit: val as "lb" | "kg" };
-                    return { ...p, freightItems: items };
-                  })
-                }
-              >
-                <SelectTrigger className="h-9">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="lb">lb</SelectItem>
-                  <SelectItem value="kg">kg</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-      ))}
+      {/* Customs */}
+      <Sheet open={showCustomsSheet} onOpenChange={setShowCustomsSheet}>
+        <SheetContent side="right" className="w-[520px] sm:w-[600px]">
+          <SheetHeader>
+            <SheetTitle>Customs — {isCrossBorder ? customsDirection : "Cross-Border"}</SheetTitle>
+            <SheetDescription className="sr-only">Broker details</SheetDescription>
+          </SheetHeader>
 
-      {/* Add line (works even when the list is empty) */}
-      <div className="pt-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setForm((p: AnyObj) => {
-              const current = Array.isArray(p.freightItems) ? p.freightItems : [];
-              const next = [
-                ...current,
-                {
-                  id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                  equipmentId: null,
-                  kind: "Pallet",
-                  length: "",
-                  width: "",
-                  height: "",
-                  dimUnit: "in",
-                  weightPerUnit: "",
-                  weightUnit: "lb",
-                  quantity: "1",
-                },
-              ];
-              return { ...p, freightItems: next };
-            });
-          }}
-          className="gap-2"
-        >
-          <Plus className="h-4 w-4" /> Add line
-        </Button>
-      </div>
-
-      {/* Totals preview */}
-      <div className="mt-4 rounded-xl border p-3 bg-gray-50">
-        {(() => {
-          const { totalQty, totalWeightLb, dimsString } = computeFreightTotals(form.freightItems || []);
-          return (
-            <div className="space-y-1 text-sm">
-              <div className="flex justify-between">
-                <span>Dimensions</span>
-                <span className="truncate max-w-[60%] text-right">{dimsString || "—"}</span>
+          <div className="mt-4 space-y-4">
+            {/* Broker */}
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Broker Company</label>
+                <Input
+                  value={customs.brokerCompany}
+                  onChange={(e) => setCustoms((c) => ({ ...c, brokerCompany: e.target.value }))}
+                  placeholder="e.g., Livingston"
+                  className="h-9"
+                />
               </div>
-              <div className="flex justify-between">
-                <span>Total Weight</span>
-                <span>{totalWeightLb || 0} lb</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Total Quantity</span>
-                <span>{totalQty || 0}</span>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">Broker Email</label>
+                  <Input
+                    type="email"
+                    value={customs.brokerEmail}
+                    onChange={(e) => setCustoms((c) => ({ ...c, brokerEmail: e.target.value }))}
+                    placeholder="broker@company.com"
+                    className="h-9"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Broker Phone</label>
+                  <Input
+                    value={customs.brokerPhone}
+                    onChange={(e) => setCustoms((c) => ({ ...c, brokerPhone: e.target.value }))}
+                    placeholder="+1 (555) 555-5555"
+                    className="h-9"
+                  />
+                </div>
               </div>
             </div>
-          );
-        })()}
-      </div>
-    </div>
-  </SheetContent>
-</Sheet>
 
+            {/* Clearance refs */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">{papsParsLabel}</label>
+                <Input
+                  value={customs.papsPars}
+                  onChange={(e) => setCustoms((c) => ({ ...c, papsPars: e.target.value }))}
+                  placeholder={papsParsLabel}
+                  className="h-9"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Entry Number</label>
+                <Input
+                  value={customs.entryNumber}
+                  onChange={(e) => setCustoms((c) => ({ ...c, entryNumber: e.target.value }))}
+                  placeholder="e.g., 123-4567890-1"
+                  className="h-9"
+                />
+              </div>
+            </div>
 
-{/* NEW: Customs Broker side panel */}
-<Sheet open={showCustomsSheet} onOpenChange={setShowCustomsSheet}>
-  <SheetContent side="right" className="w-[520px] sm:w-[600px]">
-    <SheetHeader>
-      <SheetTitle>Customs — {isCrossBorder ? customsDirection : "Cross-Border"}</SheetTitle>
-      <SheetDescription className="sr-only">
-        Enter customs broker contact and clearance references for cross-border shipments.
-      </SheetDescription>
-    </SheetHeader>
+            {/* Commercial Invoice upload */}
+            <div className="rounded-2xl border p-3">
+              <div className="text-sm font-semibold mb-2">Commercial Invoice</div>
+              {!customs.invoiceUrl ? (
+                <>
+                  <label
+                    htmlFor="ci-upload"
+                    className="block w-full cursor-pointer rounded-xl border border-sky-200 bg-gradient-to-r from-sky-50 to-violet-50 px-4 py-8 text-center text-sm text-sky-700 hover:from-sky-100 hover:to-violet-100"
+                  >
+                    Click to choose a file (PDF or image)
+                    <div className="mt-1 text-[11px] text-gray-500">Max 10 MB</div>
+                  </label>
+                  <input
+                    id="ci-upload"
+                    type="file"
+                    accept="application/pdf,image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.currentTarget.files?.[0];
+                      if (!file || !id) return;
+                      const fd = new FormData();
+                      fd.append("file", file);
+                      try {
+                        const res = await api.post(`/loads/${id}/customs-invoice`, fd, { headers: { "Content-Type": "multipart/form-data" } });
+                        const url = res?.data?.url || res?.data?.downloadUrl;
+                        setCustoms((c) => ({ ...c, invoiceUrl: url }));
+                        toast({ title: "Uploaded", description: "Commercial invoice uploaded." });
+                      } catch (err) {
+                        console.error(err);
+                        toast({ title: "Upload Failed", description: "Could not upload the invoice." });
+                      } finally { e.currentTarget.value = ""; }
+                    }}
+                  />
+                </>
+              ) : (
+                <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2">
+                  <span className="text-sm truncate max-w-[70%]">
+                    {customs.invoiceUrl.split("/").pop() || "commercial-invoice"}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={() => window.open(customs.invoiceUrl!, "_blank")}>
+                      Download
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="hover:bg-red-50"
+                      onClick={async () => {
+                        if (!id) return;
+                        try { await api.delete(`/loads/${id}/customs-invoice`); } catch {}
+                        setCustoms((c) => ({ ...c, invoiceUrl: undefined }));
+                        toast({ title: "Removed", description: "Commercial invoice removed." });
+                      }}
+                      aria-label="Delete invoice"
+                      title="Delete invoice"
+                    >
+                      <Trash2 className="h-4 w-4 text-red-600" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
 
-    <div className="mt-4 space-y-4">
-      {/* Broker contact */}
-      <div className="grid grid-cols-1 gap-3">
-        <div>
-          <label className="block text-xs font-medium mb-1">Broker Company</label>
-          <Input
-            value={customs.brokerCompany}
-            onChange={(e) => setCustoms((c) => ({ ...c, brokerCompany: e.target.value }))}
-            placeholder="e.g., Livingston, Farrow, DSV..."
-            className="h-9"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium mb-1">Broker Email</label>
-            <Input
-              type="email"
-              value={customs.brokerEmail}
-              onChange={(e) => setCustoms((c) => ({ ...c, brokerEmail: e.target.value }))}
-              placeholder="broker@company.com"
-              className="h-9"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">Broker Phone</label>
-            <Input
-              value={customs.brokerPhone}
-              onChange={(e) => setCustoms((c) => ({ ...c, brokerPhone: e.target.value }))}
-              placeholder="+1 (555) 555-5555"
-              className="h-9"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Clearance refs */}
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs font-medium mb-1">{papsParsLabel}</label>
-          <Input
-            value={customs.papsPars}
-            onChange={(e) => setCustoms((c) => ({ ...c, papsPars: e.target.value }))}
-            placeholder={papsParsLabel}
-            className="h-9"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium mb-1">Entry Number</label>
-          <Input
-            value={customs.entryNumber}
-            onChange={(e) => setCustoms((c) => ({ ...c, entryNumber: e.target.value }))}
-            placeholder="e.g., 123-4567890-1"
-            className="h-9"
-          />
-        </div>
-      </div>
-
-      {/* Commercial Invoice upload */}
-      <div className="rounded-2xl border p-3">
-        <div className="text-sm font-semibold mb-2">Commercial Invoice</div>
-
-        {!customs.invoiceUrl ? (
-          <FileUpload
-            name="file"
-            accept="application/pdf,image/*"
-            maxFileSize={10_000_000}
-            customUpload
-            uploadHandler={async (event: any) => {
-              const file = event.files?.[0];
-              if (!file || !id) return;
-              const fd = new FormData();
-              fd.append("file", file);
-              try {
-                // Adjust endpoints to your API
-                const res = await api.post(`/loads/${id}/customs-invoice`, fd, {
-                  headers: { "Content-Type": "multipart/form-data" },
-                });
-                const url = res?.data?.url || res?.data?.downloadUrl;
-                setCustoms((c) => ({ ...c, invoiceUrl: url }));
-                toast({ title: "Uploaded", description: "Commercial invoice uploaded." });
-              } catch (err) {
-                console.error(err);
-                toast({ title: "Upload Failed", description: "Could not upload the invoice." });
-              }
-            }}
-            chooseLabel="Upload Invoice"
-            className="w-full"
-          />
-        ) : (
-          <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2">
-            <span className="text-sm truncate max-w-[70%]">
-              {customs.invoiceUrl.split("/").pop() || "commercial-invoice"}
-            </span>
-            <div className="flex items-center gap-2">
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-2">
               <Button
-                type="button"
                 variant="outline"
-                onClick={() => window.open(customs.invoiceUrl!, "_blank")}
-                size="sm"
-              >
-                Download
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="hover:bg-red-50"
                 onClick={async () => {
-                  if (!id) return;
+                  if (id && customs.invoiceUrl) {
+                    try { await api.delete(`/loads/${id}/customs-invoice`); } catch {}
+                  }
+                  setCustoms({
+                    brokerCompany: "",
+                    brokerEmail: "",
+                    brokerPhone: "",
+                    papsPars: "",
+                    entryNumber: "",
+                    invoiceUrl: undefined,
+                  });
+                  toast({ title: "Cleared", description: "Customs fields cleared." });
+                  setShowCustomsSheet(false);
+                }}
+              >
+                Clear Customs
+              </Button>
+
+              <Button
+                className="bg-gradient-to-r from-emerald-600 to-sky-600 text-white"
+                onClick={async () => {
                   try {
-                    // Adjust endpoint if your API differs
-                    await api.delete(`/loads/${id}/customs-invoice`);
+                    if (!id) {
+                      toast({ title: "Draft Saved", description: "Customs will be saved after load is created." });
+                      setShowCustomsSheet(false);
+                      return;
+                    }
+                    await api.put(`/loads/${id}/customs`, {
+                      brokerCompany: customs.brokerCompany,
+                      brokerEmail: customs.brokerEmail,
+                      brokerPhone: customs.brokerPhone,
+                      papsPars: customs.papsPars,
+                      entryNumber: customs.entryNumber,
+                      direction: customsDirection,
+                    });
+                    toast({ title: "Saved", description: "Customs broker details saved." });
+                    setShowCustomsSheet(false);
                   } catch (err) {
-                    // non-fatal: still clear UI
-                  } finally {
-                    setCustoms((c) => ({ ...c, invoiceUrl: undefined }));
-                    toast({ title: "Removed", description: "Commercial invoice removed." });
+                    console.error(err);
+                    toast({ title: "Error", description: "Failed to save customs details." });
                   }
                 }}
-                aria-label="Delete invoice"
-                title="Delete invoice"
               >
-                <Trash2 className="h-4 w-4 text-red-600" />
+                Save Customs
               </Button>
             </div>
           </div>
-        )}
-      </div>
-
-      {/* Actions */}
-      <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" onClick={() => setShowCustomsSheet(false)}>
-          Close
-        </Button>
-        <Button
-          className="bg-gradient-to-r from-emerald-600 to-sky-600 text-white"
-          onClick={async () => {
-            try {
-              if (!id) {
-                toast({ title: "Draft Saved", description: "Customs will be saved after load is created." });
-                setShowCustomsSheet(false);
-                return;
-              }
-              // Save customs fields (adjust to your backend schema)
-              await api.put(`/loads/${id}/customs`, {
-                brokerCompany: customs.brokerCompany,
-                brokerEmail: customs.brokerEmail,
-                brokerPhone: customs.brokerPhone,
-                papsPars: customs.papsPars,
-                entryNumber: customs.entryNumber,
-                direction: customsDirection,
-              });
-              toast({ title: "Saved", description: "Customs broker details saved." });
-              setShowCustomsSheet(false);
-            } catch (err) {
-              console.error(err);
-              toast({ title: "Error", description: "Failed to save customs details." });
-            }
-          }}
-        >
-          Save Customs
-        </Button>
-      </div>
-    </div>
-  </SheetContent>
-</Sheet>
-
-
-
-
+        </SheetContent>
+      </Sheet>
 
       {/* Main grid: Form left, side panel right */}
-
       <div className="grid grid-cols-1 lg:grid-cols-[7fr_3fr] gap-4">
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Shipper & Consignee + tiny map icon in between */}
-          <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr] items-start">
+          {/* Shipper & Consignee + controls */}
+          <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr] items-stretch">
             {/* SHIPPER */}
             <SectionCard title={t("shipper")}>
               <AutocompleteInput
@@ -1644,7 +1988,6 @@ const papsParsLabel =
                     setForm((p: AnyObj) => ({ ...p, shipperCompanyName: text, shipperId: null }));
                   }
                 }}
-
                 onChange={(val) => {
                   const selected = shippers.find((s) => s.id === val?.id);
                   if (selected) {
@@ -1660,12 +2003,10 @@ const papsParsLabel =
                       shipperPostalCode: selected.postalCode ?? "",
                       shipperProvince: selected.province ?? "",
                       shipperCountry: selected.country ?? "",
-                      // keep whatever was typed if your API has no hours
                       shippingHours: p.shippingHours || "",
                     }));
                   }
                 }}
-
               />
               {/* Row 1: Pick-Up Date - Shipping Hours */}
               <div className="grid grid-cols-2 gap-3 mt-2">
@@ -1690,7 +2031,6 @@ const papsParsLabel =
                   />
                 </div>
               </div>
-
 
               {/* Row 2: Contact - Email - Phone */}
               <div className="grid grid-cols-3 gap-3 mt-2">
@@ -1723,7 +2063,6 @@ const papsParsLabel =
                   />
                 </div>
               </div>
-
 
               <div className="grid grid-cols-3 gap-3 mt-2">
                 <div>
@@ -1771,61 +2110,55 @@ const papsParsLabel =
               </div>
             </SectionCard>
 
-            {/* Map + Appointment icon buttons */}
-<div className="flex flex-col items-center justify-center gap-3">
-  <button
-    type="button"
-    onClick={() => window.open(mapsUrl, "_blank")}
-    className="h-10 w-10 rounded-full border border-sky-300 bg-white text-sky-700 shadow-sm hover:bg-sky-50 flex items-center justify-center"
-    title="Open route in Google Maps"
-  >
-    <MapPin className="h-5 w-5" />
-  </button>
-
-  <button
-    type="button"
-    onClick={() => setShowAppointmentSheet(true)}
-    className="h-10 w-10 rounded-full border border-violet-300 bg-white text-violet-700 shadow-sm hover:bg-violet-50 flex items-center justify-center"
-    title="Appointments"
-    aria-label="Open appointment settings"
-  >
-    <CalendarClock className="h-5 w-5" />
-  </button>
-
-  <button
-    type="button"
-    onClick={() => setShowFreightSheet(true)}
-    className="h-10 w-10 rounded-full border border-amber-300 bg-white text-amber-700 shadow-sm hover:bg-amber-50 flex items-center justify-center"
-    title="Freight Dimensions"
-    aria-label="Open freight lines"
-  >
-    <Plus className="h-5 w-5" />
-  </button>
-
-  {/* NEW: Cross-Border customs button (enabled only when Canada ↔ USA) */}
-  <button
-    type="button"
-    onClick={() => {
-      if (!isCrossBorder) return;
-      setMirrorFlip((m) => !m);
-      setShowCustomsSheet(true);
-    }}
-    disabled={!isCrossBorder}
-    className={[
-      "h-10 w-10 rounded-full border bg-white shadow-sm flex items-center justify-center transition-transform duration-300",
-      isCrossBorder
-        ? "border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-        : "border-gray-200 text-gray-300 cursor-not-allowed",
-      mirrorFlip ? "-scale-x-100" : "scale-x-100",
-    ].join(" ")}
-    title={isCrossBorder ? `Cross-Border — ${customsDirection}` : "Cross-Border (Canada ↔ USA only)"}
-    aria-label="Open customs broker"
-  >
-    <ArrowLeftRight className="h-5 w-5" />
-  </button>
-</div>
-
-
+            {/* Middle controls */}
+            <div className="self-stretch">
+              <div className="flex h-full flex-col items-center justify-center gap-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => window.open(mapsUrl, "_blank")}
+                  className="h-10 w-10 rounded-full border border-sky-300 bg-white text-sky-700 shadow-sm hover:bg-sky-50 flex items-center justify-center"
+                  title="Open route in Google Maps"
+                >
+                  <MapPin className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAppointmentSheet(true)}
+                  className="h-10 w-10 rounded-full border border-violet-300 bg-white text-violet-700 shadow-sm hover:bg-violet-50 flex items-center justify-center"
+                  title="Appointments"
+                  aria-label="Open appointment settings"
+                >
+                  <CalendarClock className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFreightSheet(true)}
+                  className="h-10 w-10 rounded-full border border-amber-300 bg-white text-amber-700 shadow-sm hover:bg-amber-50 flex items-center justify-center"
+                  title="Freight Dimensions"
+                  aria-label="Open freight lines"
+                >
+                  <Plus className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isCrossBorder) return;
+                    setMirrorFlip((m) => !m);
+                    setShowCustomsSheet(true);
+                  }}
+                  disabled={!isCrossBorder}
+                  className={[
+                    "h-10 w-10 rounded-full border bg-white shadow-sm flex items-center justify-center transition-transform duration-300",
+                    isCrossBorder ? "border-emerald-300 text-emerald-700 hover:bg-emerald-50" : "border-gray-200 text-gray-300 cursor-not-allowed",
+                    mirrorFlip ? "-scale-x-100" : "scale-x-100",
+                  ].join(" ")}
+                  title={isCrossBorder ? `Cross-Border — ${customsDirection}` : "Cross-Border (Canada ↔ USA only)"}
+                  aria-label="Open customs broker"
+                >
+                  <ArrowLeftRight className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
 
             {/* CONSIGNEE */}
             <SectionCard title={t("consignee")}>
@@ -1852,7 +2185,6 @@ const papsParsLabel =
                     setForm((p: AnyObj) => ({ ...p, consigneeCompanyName: text, consigneeId: null }));
                   }
                 }}
-
                 value={selectedConsignee ? { id: selectedConsignee.id, label: selectedConsignee.companyName } : null}
                 onChange={(val) => {
                   const c = consignees.find((x) => x.id === val?.id);
@@ -1873,7 +2205,6 @@ const papsParsLabel =
                     }));
                   }
                 }}
-
               />
               {/* Row 1: Delivery Date - Receiving Hours */}
               <div className="grid grid-cols-2 gap-3 mt-2">
@@ -1898,7 +2229,6 @@ const papsParsLabel =
                   />
                 </div>
               </div>
-
 
               {/* Row 2: Contact - Email - Phone */}
               <div className="grid grid-cols-3 gap-3 mt-2">
@@ -1931,7 +2261,6 @@ const papsParsLabel =
                   />
                 </div>
               </div>
-
 
               <div className="grid grid-cols-3 gap-3 mt-2">
                 <div>
@@ -1979,507 +2308,720 @@ const papsParsLabel =
               </div>
             </SectionCard>
           </div>
-           
 
+          {/* Financials */}
+          <SectionCard title="Financials">
+            <div className="grid gap-6 md:grid-cols-2">
+              {/* Left: Sale / Price */}
+              <div className="rounded-xl border p-3">
+                <div className="mb-2 text-sm font-semibold text-gray-900">Sale (Price)</div>
+                <label className="block text-xs font-medium mb-1">Base</label>
+                <div className="relative mb-3">
+                  <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
+                  <Input
+                    name="price"
+                    value={form.price}
+                    onChange={handleChange}
+                    className="w-full pl-6 pr-2 py-1 text-sm text-right"
+                    inputMode="decimal"
+                  />
+                </div>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-xs text-gray-500">Additional Services</div>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-blue-200">
+                      {`$${(Number(form.priceAdditionalCharges)||0).toFixed(2)}`}
+                    </span>
+                    <Button type="button" size="sm" variant="outline" onClick={() => openCharges("price")}>
+                      Edit
+                    </Button>
+                  </div>
+                </div>
+                <div className="h-px w-full bg-gray-100 my-2" />
+                <div className="flex items-end justify-between">
+                  <div className="text-xs text-gray-500">Total Price</div>
+                  <div className="text-lg font-semibold">{`$${(Number(form.totalPrice)||0).toFixed(2)}`}</div>
+                </div>
+              </div>
 
-{/* Financials (Price & Cost) */}
-<SectionCard title="Financials">
-  <div className="grid gap-6 md:grid-cols-2">
-    {/* Left: Sale / Price */}
-    <div className="rounded-xl border p-3">
-      <div className="mb-2 text-sm font-semibold text-gray-900">Sale (Price)</div>
+              {/* Right: Carrier Cost */}
+              <div className="rounded-xl border p-3">
+                <div className="mb-2 text-sm font-semibold text-gray-900">Carrier Cost</div>
+                <label className="block text-xs font-medium mb-1">Base</label>
+                <div className="relative mb-3">
+                  <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
+                  <Input
+                    name="cost"
+                    value={form.cost}
+                    onChange={handleChange}
+                    className="w-full pl-6 pr-2 py-1 text-sm text-right"
+                    inputMode="decimal"
+                  />
+                </div>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-xs text-gray-500">Additional Services</div>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-200">
+                      {`$${(Number(form.costAdditionalCharges)||0).toFixed(2)}`}
+                    </span>
+                    <Button type="button" size="sm" variant="outline" onClick={() => openCharges("cost")}>
+                      Edit
+                    </Button>
+                  </div>
+                </div>
+                <div className="h-px w-full bg-gray-100 my-2" />
+                <div className="flex items-end justify-between">
+                  <div className="text-xs text-gray-500">Total Cost</div>
+                  <div className="text-lg font-semibold">{`$${(Number(form.totalCost)||0).toFixed(2)}`}</div>
+                </div>
+              </div>
+            </div>
 
-      {/* Base price */}
-      <label className="block text-xs font-medium mb-1">Base</label>
-      <div className="relative mb-3">
-        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
-        <Input
-          name="price"
-          value={form.price}
-          onChange={handleChange}
-          className="w-full pl-6 pr-2 py-1 text-sm text-right"
-          inputMode="decimal"
-        />
-      </div>
+            {/* Profit bar */}
+            <div className="mt-4 rounded-xl border p-3 bg-gray-50">
+              <div className="flex items-center justify-between">
+                <div className="text-sm font-semibold">Profit</div>
+                <div className="flex items-center gap-3">
+                  <span className={`text-lg font-semibold ${Number(form.profit) < 0 ? "text-red-600" : "text-emerald-700"}`}>
+                    {`$${(Number(form.profit)||0).toFixed(2)}`}
+                  </span>
+                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1
+                    ${Number(form.profit) < 0 ? "bg-red-50 text-red-700 ring-red-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200"}`}>
+                    {(Number(form.profitPourcentage)||0).toFixed(2)}%
+                  </span>
+                </div>
+              </div>
+            </div>
+          </SectionCard>
 
-      {/* Additional Services
- chip + edit */}
-      <div className="flex items-center justify-between mb-2">
-        <div className="text-xs text-gray-500">Additional Services
-</div>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-blue-200">
-            {toMoney(fin.priceAdd)}
-          </span>
-          <Button type="button" size="sm" variant="outline" onClick={() => openCharges("price")}>
-            Edit
-          </Button>
-        </div>
-      </div>
+          {/* Notes */}
+          <SectionCard title="Notes">
+            <div className="rounded-2xl border bg-white p-3 shadow-sm">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="text-sm font-semibold">{t("additional_info")}</div>
+                <div className="text-[11px] text-gray-500">
+                  {(form.additionalInformation || "").length}/2000
+                </div>
+              </div>
+              <textarea
+                name="additionalInformation"
+                value={form.additionalInformation || ""}
+                onChange={handleChange}
+                maxLength={2000}
+                rows={6}
+                className="w-full rounded-xl border px-3 py-2 text-sm leading-5 min-h-[140px] max-h-[320px] resize-y focus:outline-none focus:ring-2 focus:ring-sky-200"
+                placeholder="Notes & instructions for this load…"
+              />
+              <div className="mt-1 text-[11px] text-gray-500">
+                Keep it concise and actionable.
+              </div>
+            </div>
+          </SectionCard>
 
-      <div className="h-px w-full bg-gray-100 my-2" />
-
-      {/* Total price big */}
-      <div className="flex items-end justify-between">
-        <div className="text-xs text-gray-500">Total Price</div>
-        <div className="text-lg font-semibold">{toMoney(fin.priceTot)}</div>
-      </div>
-    </div>
-
-    {/* Right: Carrier Cost */}
-    <div className="rounded-xl border p-3">
-      <div className="mb-2 text-sm font-semibold text-gray-900">Carrier Cost</div>
-
-      {/* Base cost */}
-      <label className="block text-xs font-medium mb-1">Base</label>
-      <div className="relative mb-3">
-        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
-        <Input
-          name="cost"
-          value={form.cost}
-          onChange={handleChange}
-          className="w-full pl-6 pr-2 py-1 text-sm text-right"
-          inputMode="decimal"
-        />
-      </div>
-
-      {/* Additional Services chip + edit */}
-      <div className="flex items-center justify-between mb-2">
-        <div className="text-xs text-gray-500">Additional Services
-</div>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-200">
-            {toMoney(fin.costAdd)}
-          </span>
-          <Button type="button" size="sm" variant="outline" onClick={() => openCharges("cost")}>
-            Edit
-          </Button>
-        </div>
-      </div>
-
-      <div className="h-px w-full bg-gray-100 my-2" />
-
-      {/* Total cost big */}
-      <div className="flex items-end justify-between">
-        <div className="text-xs text-gray-500">Total Cost</div>
-        <div className="text-lg font-semibold">{toMoney(fin.costTot)}</div>
-      </div>
-    </div>
-  </div>
-
-  {/* Profit bar */}
-  <div className="mt-4 rounded-xl border p-3 bg-gray-50">
-    <div className="flex items-center justify-between">
-      <div className="text-sm font-semibold">Profit</div>
-      <div className="flex items-center gap-3">
-        <span className={`text-lg font-semibold ${fin.profit < 0 ? "text-red-600" : "text-emerald-700"}`}>
-          {toMoney(fin.profit)}
-        </span>
-        <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1
-            ${fin.profit < 0
-              ? "bg-red-50 text-red-700 ring-red-200"
-              : "bg-emerald-50 text-emerald-700 ring-emerald-200"}`}
-        >
-          {fin.profitPct.toFixed(2)}%
-        </span>
-      </div>
-    </div>
-  </div>
-</SectionCard>
-
-
-        
-            {/*///Notes — simple, clean, beautiful*/}
-<SectionCard title="Notes">
-  <div className="rounded-2xl border bg-white p-3 shadow-sm">
-    <div className="mb-2 flex items-center justify-between">
-      <div className="text-sm font-semibold">{t("additional_info")}</div>
-      <div className="text-[11px] text-gray-500">
-        {(form.additionalInformation || "").length}/2000
-      </div>
-    </div>
-
-    <textarea
-      name="additionalInformation"
-      value={form.additionalInformation || ""}
-      onChange={handleChange}
-      maxLength={2000}
-      rows={6}
-      className="w-full rounded-xl border px-3 py-2 text-sm leading-5 min-h-[140px] max-h-[320px] resize-y focus:outline-none focus:ring-2 focus:ring-sky-200"
-      placeholder="Notes & instructions for this load…"
-    />
-
-    <div className="mt-1 text-[11px] text-gray-500">
-      Keep it concise and actionable. (If your PDF templates include notes, this text can be shown.)
-    </div>
-  </div>
-</SectionCard>
-
-
-          {/* Submit */}
-          <div className="flex justify-end">
-            <Button type="submit">{id ? t("update") : t("create")}</Button>
-          </div>
+          {/* IMPORTANT: bottom Create/Update button REMOVED as requested */}
         </form>
 
         {/* Right Panel */}
-<div className="flex flex-col gap-4 text-sm">
+        <div className="flex flex-col gap-4 text-sm">
+          {/* Assignments */}
+          <SectionCard title="Assignments">
+            <div className="grid gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Dispatcher</label>
+                <Select
+                  value={String(form.dispatcherId ?? "")}
+                  onValueChange={(v) => setForm((p: AnyObj) => ({ ...p, dispatcherId: v ? Number(v) : null }))}
+                >
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder="Select Dispatcher" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dispatchers.map((d: any) => (
+                      <SelectItem key={d.id} value={String(d.id)}>{d.name || d.username || d.email}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Account Manager</label>
+                <Select
+                  value={String(form.accountManagerId ?? "")}
+                  onValueChange={(v) => setForm((p: AnyObj) => ({ ...p, accountManagerId: v ? Number(v) : null }))}
+                >
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder="Select Account Manager" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {accountManagers.map((a: any) => (
+                      <SelectItem key={a.id} value={String(a.id)}>{a.name || a.username || a.email}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </SectionCard>
 
-
-  {/* Updates (moved below Carrier) */}
-<SectionCard
-  title={t("load_updates")}
-  cta={
-    <Button size="sm" variant="outline" onClick={postUpdate}>
-      {t("add")}
-    </Button>
-  }
-  className="shrink-0"
->
-  <textarea
-    value={newUpdate}
-    onChange={(e) => setNewUpdate(e.target.value)}
-    placeholder="Write an update..."
-    rows={3}
-    className="w-full border rounded px-2 py-1 mb-2 text-sm resize-y overflow-x-hidden"
-  />
-  <div className="max-h-64 overflow-y-auto overflow-x-hidden pr-2 space-y-2">
-    {updates.length > 0 ? (
-      updates.map((u, i) => (
-        <div key={i} className="rounded">
-          <p className="text-xs text-blue-600 font-medium">
-            {u.user?.username} — {new Date(u.timestamp).toLocaleString()}
-          </p>
-          <UpdateMessage text={u.message || ""} />
-        </div>
-      ))
-    ) : (
-      <p className="text-muted-foreground italic">{t("no_updates")}</p>
-    )}
-  </div>
-</SectionCard>
-
-
- {/* Carrier (moved here to top of right panel) */}
-<SectionCard
-  title="Carrier"
-  className="shrink-0"
-  cta={
-    <button
-      type="button"
-      className="text-xs text-blue-600 hover:underline"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => setShowCarrierDetails(true)}
-      aria-label="View carrier details"
-    >
-      View details
-    </button>
-  }
->
-  <div className="grid gap-3 md:grid-cols-2">
-    <div>
-      <label className="block text-xs font-medium mb-1">Company Name</label>
-      <AutocompleteInput
-        suggestions={carriers.map((c) => ({ id: c.id, label: c.companyName }))}
-        value={
-          carriers.find((c) => c.id === form.carrierId)
-            ? {
-                id: form.carrierId,
-                label: carriers.find((c) => c.id === form.carrierId)?.companyName,
-              }
-            : null
-        }
-        onChange={(val) => {
-          const carrier = carriers.find((c) => c.id === val?.id);
-          if (carrier) {
-            setForm((p: AnyObj) => ({
-              ...p,
-              carrierId: carrier.id,
-              carrierCompanyName: carrier.companyName,
-              carrierDispatcher: carrier.dispatcher ?? "",
-              carrierEmail: carrier.email ?? "",
-              carrierAddress: carrier.address ?? "",
-              carrierCompanyNumber: carrier.companyNumber ?? "",
-            }));
-          }
-        }}
-      />
-    </div>
-
-    <div>
-      <label className="block text-xs font-medium mb-1">COD Type</label>
-      <Select
-        value={form.codType}
-        onValueChange={(val) => setForm((p: AnyObj) => ({ ...p, codType: val }))}
-      >
-        <SelectTrigger className="h-9">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="COLLECT">Collect</SelectItem>
-          <SelectItem value="COD">COD</SelectItem>
-          <SelectItem value="PREPAID">Prepaid</SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
-
-    <div>
-      <label className="block text-xs font-medium mb-1">Company Number</label>
-      <Input
-        name="carrierCompanyNumber"
-        value={form.carrierCompanyNumber || ""}
-        onChange={handleChange}
-        className="h-9"
-      />
-    </div>
-    <div>
-      <label className="block text-xs font-medium mb-1">Email</label>
-      <Input
-        name="carrierEmail"
-        value={form.carrierEmail || ""}
-        onChange={handleChange}
-        className="h-9"
-      />
-    </div>
-  </div>
-
-</SectionCard>
-
-          {/* PDFs / Invoice */}
-          <SectionCard title="Documents & Billing">
-            <div className="grid gap-2">
-              <Button className="bg-blue-600 text-white w-full" onClick={downloadPdf}>
-                {t("download_load_confirmation")}
-              </Button>
-              <Button className="bg-blue-600 text-white w-full" onClick={downloadBillOfLading}>
-                {t("download_bol")}
-              </Button>
-
-              {status === "Delivered" && (
-                <>
-                  <Button className="bg-blue-600 text-white w-full" onClick={viewInvoice}>
-                    {t("view_invoice")}
-                  </Button>
-
-                  <Button
-                    className={`${invoiceSent ? "bg-red-600" : "bg-blue-600"} text-white w-full`}
-                    onClick={sendInvoice}
-                    disabled={invoiceSent}
-                  >
-                    {invoiceSent ? t("invoice_sent") || "Invoice sent" : t("send_invoice")}
-                  </Button>
-
-                  {message && <div className="mt-2 text-sm text-green-600">{message}</div>}
-                </>
+          {/* Updates */}
+          <SectionCard
+            title={t("load_updates")}
+            cta={<Button size="sm" variant="outline" onClick={postUpdate}>{t("add")}</Button>}
+            className="shrink-0"
+          >
+            <textarea
+              value={newUpdate}
+              onChange={(e) => setNewUpdate(e.target.value)}
+              placeholder="Write an update..."
+              rows={3}
+              className="w-full border rounded px-2 py-1 mb-2 text-sm resize-y overflow-x-hidden"
+            />
+            {/* Slide down if many long updates */}
+            <div className="max-h-64 overflow-y-auto overflow-x-hidden pr-2 space-y-2">
+              {updates.length > 0 ? (
+                updates.map((u, i) => (
+                  <div key={i} className="rounded">
+                    <p className="text-xs text-blue-600 font-medium">
+                      {u.user?.username} — {new Date(u.timestamp).toLocaleString()}
+                    </p>
+                    <UpdateMessage text={u.message || ""} />
+                  </div>
+                ))
+              ) : (
+                <p className="text-muted-foreground italic">{t("no_updates")}</p>
               )}
             </div>
+          </SectionCard>
 
-            {status === "Delivered" && id && (
-              <div className="mt-3">
-                <label className="block text-xs font-medium mb-0.5">Proof of Delivery (PDF/Image)</label>
-                <FileUpload
-                  name="file"
-                  accept="application/pdf,image/*"
-                  maxFileSize={5_000_000}
-                  customUpload
-                  uploadHandler={async (event: any) => {
-                    const file = event.files?.[0];
-                    if (!file) return;
-                    const formData = new FormData();
-                    formData.append("file", file);
-                    try {
-                      await api.post(`/pdf/${id}/upload-proof`, formData, {
-                        headers: { "Content-Type": "multipart/form-data" },
-                      });
-                      toast({ title: "Success", description: "Proof of Delivery uploaded." });
-                    } catch (error) {
-                      toast({ title: "Upload Failed", description: "Could not upload the document." });
+          {/* Carrier (contact near email + overall rating display; confirm removed) */}
+          <SectionCard
+            title="Carrier"
+            className="shrink-0"
+            cta={
+              <button
+                type="button"
+                className="text-xs text-blue-600 hover:underline"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setShowCarrierDetails(true)}
+                aria-label="View carrier details"
+              >
+                View details
+              </button>
+            }
+          >
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <label className="block text-xs font-medium mb-1">Company Name</label>
+                <AutocompleteInput
+                  suggestions={carriers.map((c) => ({ id: c.id, label: c.companyName }))}
+                  value={
+                    carriers.find((c) => c.id === form.carrierId)
+                      ? { id: form.carrierId, label: carriers.find((c) => c.id === form.carrierId)?.companyName }
+                      : null
+                  }
+                  onChange={(val) => {
+                    const carrier = carriers.find((c) => c.id === val?.id);
+                    if (carrier) {
+                      setForm((p: AnyObj) => ({
+                        ...p,
+                        carrierId: carrier.id,
+                        carrierCompanyName: carrier.companyName,
+                        carrierDispatcher: carrier.dispatcher ?? "",
+                        carrierEmail: carrier.email ?? "",
+                        carrierAddress: carrier.address ?? "",
+                        carrierCompanyNumber: carrier.companyNumber ?? "",
+                      }));
+                      setCarrierRating(carrier.rating ?? 0);
                     }
                   }}
-                  chooseLabel="Upload"
-                  className="w-full"
                 />
               </div>
-            )}
+
+              <div>
+                <label className="block text-xs font-medium mb-1">Company Number</label>
+                <Input
+                  name="carrierCompanyNumber"
+                  value={form.carrierCompanyNumber || ""}
+                  onChange={handleChange}
+                  className="h-9"
+                />
+              </div>
+
+              {/* Email + Contact side-by-side */}
+              <div>
+                <label className="block text-xs font-medium mb-1">Email</label>
+                <Input
+                  name="carrierEmail"
+                  value={form.carrierEmail || ""}
+                  onChange={handleChange}
+                  className="h-9"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Contact</label>
+                <Input
+                  name="carrierDispatcher"
+                  value={form.carrierDispatcher || ""}
+                  onChange={handleChange}
+                  className="h-9"
+                />
+              </div>
+
+              {/* Overall rating (read-only) */}
+              <div className="md:col-span-2">
+                <div className="text-xs font-medium mb-1">Overall Rating</div>
+                <div aria-label="Overall rating" className="text-2xl leading-none select-none">
+                  {[1,2,3,4,5].map((s) => (
+                    <span key={s} className={s <= carrierRating ? "text-yellow-500" : "text-gray-300"}>★</span>
+                  ))}
+                </div>
+              </div>
+            </div>
           </SectionCard>
         </div>
       </div>
 
-      {/* Rating modal */}
-      {showRatingModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white rounded p-6 shadow max-w-sm w-full">
-            <h3 className="text-lg font-semibold mb-4">Rate the Carrier</h3>
-            <div className="flex justify-center mb-4">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  onClick={() => setCarrierRating(star)}
-                  className={`text-3xl ${star <= carrierRating ? "text-yellow-500" : "text-gray-300"}`}
-                >
-                  ★
-                </button>
-              ))}
-            </div>
-            <div className="flex justify-end space-x-2">
-              <Button variant="outline" onClick={() => setShowRatingModal(false)}>
-                Cancel
-              </Button>
-              <Button
-                onClick={() => {
-                  setShowRatingModal(false);
-                  setForm((prev: AnyObj) => ({ ...prev, rating: carrierRating }));
-                }}
-              >
-                Save Rating
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Charges drawer */}
       <Sheet open={showCharges} onOpenChange={setShowCharges}>
         <SheetContent side="right" className="w-[420px] sm:w-[520px]">
- <SheetHeader>
-  <SheetTitle>
-    {chargeType === "price" ? "Price Additional Services" : "Cost Additional Services"}
-  </SheetTitle>
-  <SheetDescription className="sr-only">Edit the list of Additional Services
-.</SheetDescription>
-</SheetHeader>
+          <SheetHeader>
+            <SheetTitle>
+              {chargeType === "price" ? "Price Additional Services" : "Cost Additional Services"}
+            </SheetTitle>
+            <SheetDescription className="sr-only">Edit Additional Services.</SheetDescription>
+          </SheetHeader>
 
           <div className="mt-4 space-y-2">
-          {additionalCharges.length === 0 ? (
-  <div className="text-xs text-gray-500">No Additional Services
-.</div>
-) : (
+            {additionalCharges.length === 0 ? (
+              <div className="text-xs text-gray-500">No Additional Services.</div>
+            ) : (
+              additionalCharges.map((charge, index) => (
+                <div key={index} className="grid grid-cols-[2fr_1fr_auto] items-center gap-2">
+                  <Input
+                    value={charge.name}
+                    onChange={(e) => updateCharge(index, "name", e.target.value)}
+                    placeholder="Name"
+                  />
+                  <Input
+                    type="number"
+                    value={String(charge.amount)}
+                    onChange={(e) => updateCharge(index, "amount", e.target.value)}
+                    placeholder="Amount"
+                    inputMode="decimal"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setAdditionalCharges((prev) => prev.filter((_, i) => i !== index))}
+                    aria-label="Delete charge"
+                    title="Delete"
+                    className="hover:bg-red-50"
+                  >
+                    <Trash2 className="h-4 w-4 text-red-600" />
+                  </Button>
+                </div>
+              ))
+            )}
 
-  additionalCharges.map((charge, index) => (
-    <div key={index} className="grid grid-cols-[2fr_1fr_auto] items-center gap-2">
-      <Input
-        value={charge.name}
-        onChange={(e) => updateCharge(index, "name", e.target.value)}
-        placeholder="Name"
-      />
-      <Input
-        type="number"
-        value={String(charge.amount)}
-        onChange={(e) => updateCharge(index, "amount", e.target.value)}
-        placeholder="Amount"
-        inputMode="decimal"
-      />
-      <Button
-  type="button"
-  variant="ghost"
-  size="icon"
-  onClick={() =>
-    setAdditionalCharges((prev) => prev.filter((_, i) => i !== index))
-  }
-  aria-label="Delete charge"
-  title="Delete"
-  className="hover:bg-red-50"
->
-  <Trash2 className="h-4 w-4 text-red-600" />
-</Button>
+            <div className="flex items-center gap-2 pt-1">
+              <Button variant="outline" onClick={addNewCharge}>+ Add line</Button>
+              {additionalCharges.length > 0 && (
+                <Button
+                  variant="ghost"
+                  onClick={async () => {
+                    try {
+                      setAdditionalCharges([]);
+                      if (id) await tryClearCharges(id, chargeType);
+                      setForm((prev) => ({
+                        ...prev,
+                        ...(chargeType === "price"
+                          ? { priceAdditionalCharges: "0" }
+                          : { costAdditionalCharges: "0" }),
+                      }));
+                      toast({ title: "Success", description: "All Additional Services cleared." });
+                    } catch (e: any) {
+                      if (e?.response?.status === 401) {
+                        toast({ title: "Session expired", description: "Please sign in again." });
+                      } else {
+                        console.error(e);
+                        toast({ title: "Error", description: "Failed to clear charges." });
+                      }
+                    }
+                  }}
+                >
+                  Clear all
+                </Button>
+              )}
+            </div>
 
-    </div>
-  ))
-)}
+            {(() => {
+              const cleaned = additionalCharges.filter(
+                (c) => (Number(c.amount) || 0) !== 0 || (c.name ?? "").trim() !== ""
+              );
+              const subtotal = cleaned.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+              return (
+                <div className="flex justify-between pt-2 border-t">
+                  <span className="text-xs text-gray-500">Subtotal</span>
+                  <span className="font-semibold">${subtotal.toFixed(2)}</span>
+                </div>
+              );
+            })()}
 
-<div className="flex items-center gap-2 pt-1">
-  <Button variant="outline" onClick={addNewCharge}>+ Add line</Button>
-{additionalCharges.length > 0 && (
-  <Button
-    variant="ghost"
-    onClick={async () => {
-      try {
-        // optimistic UI
-        setAdditionalCharges([]);
-        if (id) await tryClearCharges(id, chargeType);
-
-        setForm((prev) => ({
-          ...prev,
-          ...(chargeType === "price"
-            ? { priceAdditionalCharges: "0" }
-            : { costAdditionalCharges: "0" }),
-        }));
-
-        toast({ title: "Success", description: "All additional Services cleared." });
-      } catch (e: any) {
-        if (e?.response?.status === 401) {
-          toast({ title: "Session expired", description: "Please sign in again." });
-        } else {
-          console.error(e);
-          toast({ title: "Error", description: "Failed to clear charges." });
-        }
-      }
-    }}
-  >
-    Clear all
-  </Button>
-)}
-
-</div>
-
-{(() => {
-  const cleaned = additionalCharges.filter(
-    (c) => (Number(c.amount) || 0) !== 0 || (c.name ?? "").trim() !== ""
-  );
-  const subtotal = cleaned.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-  return (
-    <div className="flex justify-between pt-2 border-t">
-      <span className="text-xs text-gray-500">Subtotal</span>
-      <span className="font-semibold">${subtotal.toFixed(2)}</span>
-    </div>
-  );
-})()}
-
-<Button
-  className="bg-gradient-to-r from-sky-600 to-violet-600 text-white"
-  onClick={saveCharges}
->
-  Save
-</Button>
+            <Button className="bg-gradient-to-r from-sky-600 to-violet-600 text-white" onClick={saveCharges}>
+              Save
+            </Button>
           </div>
         </SheetContent>
       </Sheet>
 
-      {/* Carrier details popup (Eye) */}
-      <Sheet open={showCarrierDetails} onOpenChange={setShowCarrierDetails}>
-        <SheetContent side="right" className="w-[420px] sm:w-[520px]">
-<SheetHeader>
-  <SheetTitle>Carrier details</SheetTitle>
-  <SheetDescription className="sr-only">Read-only carrier information.</SheetDescription>
-</SheetHeader>
+      {/* POD Manager */}
+      <Sheet open={showPodSheet} onOpenChange={setShowPodSheet}>
+        <SheetContent side="right" className="w-[520px] sm:w-[600px]">
+          <SheetHeader>
+            <SheetTitle>Proof of Delivery</SheetTitle>
+            <SheetDescription className="sr-only">Upload multiple POD files and download them.</SheetDescription>
+          </SheetHeader>
 
-          <div className="mt-4 space-y-3">
-            <div>
-              <label className="block text-xs font-medium mb-0.5">{t("companyName")}</label>
-              <Input value={form.carrierCompanyName || ""} readOnly />
+          <div className="mt-4 space-y-4">
+            {/* Multi upload */}
+            <div className="rounded-2xl border p-3">
+              <div className="text-sm font-semibold mb-2">Upload Files</div>
+              <FileUpload
+                name="files"
+                multiple
+                accept="application/pdf,image/*"
+                maxFileSize={20_000_000}
+                customUpload
+                uploadHandler={async (event: any) => {
+                  if (!id) return;
+                  const files: File[] = event.files || [];
+                  if (!files.length) return;
+                  const fd = new FormData();
+                  files.forEach((f) => fd.append("files", f));
+                  try {
+                    await api.post(`/pdf/${id}/upload-proof`, fd, { headers: { "Content-Type": "multipart/form-data" } });
+                    toast({ title: "Uploaded", description: "POD files uploaded." });
+                    const res = await api.get(`/loads/${id}/pod-files`);
+                    setPodFiles(Array.isArray(res?.data) ? res.data : []);
+                  } catch (err) {
+                    toast({ title: "Error", description: "Failed to upload POD files." });
+                  }
+                }}
+                chooseLabel="Upload POD Files"
+                className="w-full"
+              />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium mb-0.5">{t("contact")}</label>
-                <Input value={form.carrierDispatcher || ""} readOnly />
+
+            {/* List + download */}
+            <div className="rounded-2xl border p-3">
+              <div className="flex items-center justify-between">
+                <div className="text-sm font-semibold">Files</div>
+                <Button variant="outline" size="sm" onClick={downloadAllPod} className="gap-2">
+                  <FileDown className="h-4 w-4" /> Download All
+                </Button>
               </div>
-              <div>
-                <label className="block text-xs font-medium mb-0.5">{t("email")}</label>
-                <Input value={form.carrierEmail || ""} readOnly />
+              <div className="mt-2 max-h-[300px] overflow-y-auto space-y-2">
+                {podFiles.length ? (
+                  podFiles.map((f, i) => (
+                    <div key={i} className="flex items-center justify-between rounded-md border px-3 py-2">
+                      <span className="truncate max-w-[70%] text-sm">{f.name}</span>
+                      {f.url ? (
+                        <Button variant="outline" size="sm" onClick={() => window.open(f.url!, "_blank")}>Download</Button>
+                      ) : (
+                        <span className="text-[11px] text-gray-500">Available via bulk download</span>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-xs text-gray-500">No POD files yet.</div>
+                )}
               </div>
             </div>
-            <div>
-              <label className="block text-xs font-medium mb-0.5">{t("address")}</label>
-              <Input value={form.carrierAddress || ""} readOnly />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-0.5">{t("company_number") || "Company Number"}</label>
-              <Input value={form.carrierCompanyNumber || ""} readOnly />
+
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={() => setShowPodSheet(false)}>Close</Button>
             </div>
           </div>
         </SheetContent>
       </Sheet>
+
+{/* TASKS SHEET: shows existing tasks + add new */}
+<Sheet open={openTask} onOpenChange={(o) => { setOpenTask(o); if (!o) resetTaskDraft(); }}>
+  <SheetContent side="right" className="w-[420px] sm:w-[520px]">
+    <SheetHeader><SheetTitle>Tasks</SheetTitle></SheetHeader>
+
+    {/* Existing tasks list */}
+    <div className="mt-3">
+      <div className="text-xs text-gray-600 mb-1">Existing</div>
+      {tasks.length === 0 ? (
+        <div className="text-xs text-gray-500">No tasks yet.</div>
+      ) : (
+        (() => {
+          const priorityRank: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2 };
+          const sortedTasks = [...tasks].sort((a, b) => {
+            const rankDiff = priorityRank[a.priority] - priorityRank[b.priority];
+            if (rankDiff !== 0) return rankDiff;
+            if (a.due && b.due) return new Date(a.due).getTime() - new Date(b.due).getTime();
+            if (a.due && !b.due) return -1;
+            if (!a.due && b.due) return 1;
+            return 0;
+          });
+
+          return (
+            <ul className="space-y-2 max-h-52 overflow-y-auto pr-1">
+              {sortedTasks.map((tk) => (
+                <li
+                  key={tk.id}
+                  className={`rounded-lg border p-3 transition-all duration-300 ${
+                    tk.priority === "high"
+                      ? "bg-rose-50/80 border-rose-200"
+                      : tk.priority === "medium"
+                      ? "bg-sky-50/80 border-sky-200"
+                      : "bg-emerald-50/80 border-emerald-200"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="font-medium text-gray-900">{tk.name}</div>
+                    <button
+                      onClick={() => {
+                        setTaskEditingId(tk.id);
+                        setTaskName(tk.name);
+                        setTaskAssigneeId(tk.assigneeId);
+                        setTaskPriority(tk.priority);
+                        setTaskDue(tk.due || "");
+                        setTaskMode(tk.remindMode);
+                        setTaskAmount(tk.remindAmount || 0);
+                        setTaskOnDate(tk.remindOnDate || "");
+                        setTaskOnTime(tk.remindOnTime || "09:00");
+                      }}
+                      className="text-xs text-blue-600 hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </div>
+
+                  <div className="mt-1 text-xs text-gray-700 flex items-center gap-2 flex-wrap">
+                    <span>{tk.due ? `Due: ${tk.due}` : "No due date"}</span>
+                    <span>•</span>
+                    <span
+                      className={[
+                        "inline-flex items-center rounded-full px-2 py-0.5 font-semibold ring-1",
+                        tk.priority === "low"
+                          ? "bg-emerald-100 text-emerald-700 ring-emerald-300"
+                          : tk.priority === "medium"
+                          ? "bg-sky-100 text-sky-700 ring-sky-300"
+                          : "bg-rose-100 text-rose-700 ring-rose-300",
+                      ].join(" ")}
+                    >
+                      {tk.priority[0].toUpperCase() + tk.priority.slice(1)}
+                    </span>
+                    <span>•</span>
+                    <span>
+                      {tk.assigneeId
+                        ? DEMO_USERS.find((u) => u.id === tk.assigneeId)?.name
+                        : "Unassigned"}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          );
+        })()
+      )}
+    </div>
+
+    {/* Add / Edit form */}
+    <div className="mt-4 space-y-4 text-sm">
+      <div>
+        <label className="text-xs text-gray-600">Task name</label>
+        <input
+          value={taskName}
+          onChange={(e) => setTaskName(e.target.value)}
+          placeholder="e.g., Book appointment for delivery"
+          className="mt-1 w-full rounded-md border px-3 py-2"
+        />
+      </div>
+
+      {/* Assignee */}
+      <div>
+        <label className="text-xs text-gray-600 mb-1">Assigned to</label>
+        <select
+          value={taskAssigneeId ?? ""}
+          onChange={(e) =>
+            setTaskAssigneeId(e.target.value ? Number(e.target.value) : null)
+          }
+          className="w-full rounded-md border px-3 py-2"
+        >
+          <option value="">Unassigned</option>
+          {DEMO_USERS.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <div className="text-xs text-gray-600 mb-1">Priority</div>
+        <div className="inline-flex rounded-lg border bg-white p-1 relative overflow-hidden">
+          {(["low", "medium", "high"] as TaskPriority[]).map((p) => {
+            const active = taskPriority === p;
+            const colors = {
+              low: { tint: "rgba(16,185,129,0.35)", base: "bg-emerald-600", text: "text-white" },
+              medium: { tint: "rgba(59,130,246,0.35)", base: "bg-sky-600", text: "text-white" },
+              high: { tint: "rgba(244,63,94,0.35)", base: "bg-rose-600", text: "text-white" },
+            }[p];
+
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setTaskPriority(p)}
+                className={`relative px-3 py-1.5 text-xs font-semibold rounded-md transition-all duration-300
+                  ${active ? `${colors.base} ${colors.text} shadow-md` : "text-gray-700 hover:bg-gray-50"}
+                `}
+              >
+                {active && (
+                  <span
+                    className="absolute inset-0 rounded-md pointer-events-none animate-[pulse_3.5s_ease-in-out_infinite]"
+                    style={{
+                      background: `
+                        radial-gradient(120% 60% at 50% -20%, rgba(255,255,255,0.6), transparent 55%),
+                        linear-gradient(to bottom, ${colors.tint}, transparent 60%)
+                      `,
+                      mixBlendMode: "screen",
+                    }}
+                  />
+                )}
+                <span className="relative z-[1]">{p[0].toUpperCase() + p.slice(1)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <label className="text-xs text-gray-600">Due date</label>
+        <input
+          type="date"
+          value={taskDue}
+          onChange={(e) => setTaskDue(e.target.value)}
+          className="mt-1 w-full rounded-md border px-3 py-2"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <div className="text-xs text-gray-600">Remind</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border bg-white p-1">
+            <button
+              onClick={() => setTaskMode("days")}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
+                taskMode === "days"
+                  ? "bg-sky-600 text-white"
+                  : "text-gray-700 hover:bg-sky-50"
+              }`}
+            >
+              Days
+            </button>
+            <button
+              onClick={() => setTaskMode("hours")}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
+                taskMode === "hours"
+                  ? "bg-sky-600 text-white"
+                  : "text-gray-700 hover:bg-sky-50"
+              }`}
+            >
+              Hours
+            </button>
+            <button
+              onClick={() => setTaskMode("on")}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md ${
+                taskMode === "on"
+                  ? "bg-sky-600 text-white"
+                  : "text-gray-700 hover:bg-sky-50"
+              }`}
+            >
+              On
+            </button>
+          </div>
+          {taskMode !== "on" ? (
+            <input
+              type="number"
+              min={0}
+              value={taskAmount}
+              onChange={(e) =>
+                setTaskAmount(parseInt(e.target.value || "0", 10))
+              }
+              className="w-24 rounded-md border px-2 py-1.5 text-sm"
+              placeholder="0"
+            />
+          ) : (
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={taskOnDate}
+                onChange={(e) => setTaskOnDate(e.target.value)}
+                className="rounded-md border px-2 py-1.5 text-sm"
+              />
+              <input
+                type="time"
+                value={taskOnTime}
+                onChange={(e) => setTaskOnTime(e.target.value)}
+                className="rounded-md border px-2 py-1.5 text-sm"
+              />
+            </div>
+          )}
+        </div>
+        <p className="text-[11px] text-gray-500">
+          {taskMode === "on"
+            ? taskOnDate ? (
+                <>You’ll be reminded on <time>{taskOnDate}</time> at {taskOnTime || "09:00"}.</>
+              ) : (
+                "Pick a date & time."
+              )
+            : <>You’ll be reminded in {taskAmount || 0} {taskMode}.</>}
+        </p>
+      </div>
+
+      <div className="pt-2">
+        <Button
+          onClick={() => {
+            if (!taskName.trim()) {
+              toast({ title: "Task name required", description: "Please enter a name" });
+              return;
+            }
+            const newTask: Task = {
+              id: taskEditingId ?? Date.now(),
+              name: taskName.trim(),
+              assigneeId: taskAssigneeId,
+              priority: taskPriority,
+              due: taskDue || null,
+              remindMode: taskMode,
+              remindAmount: taskMode !== "on" ? taskAmount : undefined,
+              remindOnDate: taskMode === "on" ? taskOnDate : undefined,
+              remindOnTime: taskMode === "on" ? taskOnTime : undefined,
+            };
+            setTasks((prev) => {
+              if (taskEditingId) {
+                return prev.map((t) => (t.id === taskEditingId ? newTask : t));
+              }
+              return [newTask, ...prev];
+            });
+            resetTaskDraft();
+            toast({ title: "Saved", description: "Task saved." });
+          }}
+          className="rounded-md bg-gradient-to-r from-sky-600 to-violet-600 text-white hover:brightness-110"
+        >
+          {taskEditingId ? "Save Changes" : "Save Task"}
+        </Button>
+      </div>
+    </div>
+  </SheetContent>
+</Sheet>
+
+
+      {/* SEARCH SHEET: multi-field filtering using FAKE_LOADS */}
+      
     </div>
   );
 }
