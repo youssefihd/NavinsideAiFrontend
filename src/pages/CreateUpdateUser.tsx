@@ -8,7 +8,7 @@ import { MultiSelect } from "@/components/common/MultiSelect";
 import { useTranslation } from "react-i18next";
 
 interface Role {
-  role: string;
+  name: string;
 }
 
 export default function CreateUpdateUser() {
@@ -22,27 +22,33 @@ export default function CreateUpdateUser() {
     username: '',
     email: '',
     password: '',
+    company:'',
+    firstName:'',
+    lastName:'',
     roles: [] as string[],
   });
   const [allRoles, setAllRoles] = useState<Role[]>([]);
 
   useEffect(() => {
-    api.get('/roles')
+    api.get('/api/roles')
       .then(res => setAllRoles(res.data))
       .catch(() =>
         toast({ title: t('error'), description: t('role_load_fail') })
       );
 
     if (isEdit) {
-      api.get(`/users/${id}`)
+      api.get(`/api/users/${id}`)
         .then(res => {
           const user = res.data;
           setForm({
             userId: user.userId,
             username: user.username,
+            firstName:user.firstName,
+            lastName:user.lastName,
+            company:user.company,
             email: user.email,
             password: '',
-            roles: user.roles.map((r: Role) => r.role),
+            roles: user.roles.map((r: Role) => r.name),
           });
         })
         .catch(() =>
@@ -61,6 +67,9 @@ export default function CreateUpdateUser() {
 
   const payload = {
     username: form.username,
+    firstName: form.firstName,
+    lastName: form.lastName,
+    company:form.company.companyName,
     email: form.email,
     password: form.password,
     roles: form.roles.map(role => ({ role })),
@@ -92,6 +101,18 @@ export default function CreateUpdateUser() {
           <Input name="username" value={form.username} onChange={handleChange} required />
         </div>
         <div>
+          <label className="block text-sm font-medium">First Name</label>
+          <Input name="username" value={form.firstName} onChange={handleChange} required />
+        </div>
+        <div>
+          <label className="block text-sm font-medium">Last Name</label>
+          <Input name="username" value={form.lastName} onChange={handleChange} required />
+        </div>
+         <div>
+          <label className="block text-sm font-medium">Company </label>
+          <Input name="username" value={form.company?.companyName} onChange={handleChange} required />
+        </div>
+        <div>
           <label className="block text-sm font-medium">Email</label>
           <Input name="email" type="email" value={form.email} onChange={handleChange} required />
         </div>
@@ -104,7 +125,7 @@ export default function CreateUpdateUser() {
         <div>
           <label className="block text-sm font-medium">{t('roles')}</label>
           <MultiSelect
-            options={allRoles.map(r => r.role)}
+            options={allRoles.map(r => r.name)}
             selected={form.roles}
             onChange={(roles) => setForm(prev => ({ ...prev, roles }))}
           />

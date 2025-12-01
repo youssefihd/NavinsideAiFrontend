@@ -6,23 +6,34 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
 
 interface Role {
-  role: string;
+  name: string;
 }
-
+interface Company {
+  companyId: string;
+  companyName: string;
+  companyAddress: string;
+  accountingEmail: string;
+}
 interface AppUser {
   userId: string;
   username: string;
   email: string;
+  company: Company;
   roles: Role[];
 }
 
 const columns = [
   { header: 'Username', accessorKey: 'username' as keyof AppUser },
+ {
+  header: 'Company',
+  accessorKey: 'company',
+  cell: (row: AppUser) => row.company.companyName,
+},
   { header: 'Email', accessorKey: 'email' as keyof AppUser },
   {
     header: 'Roles',
     accessorKey: 'roles' as keyof AppUser,
-    cell: (row: AppUser) => row.roles.map(r => r.role).join(', '),
+    cell: (row: AppUser) => row.roles.map(r => r.name).join(', '),
   },
   {
     header: 'Actions',
@@ -49,7 +60,7 @@ export default function Users() {
   handleDelete = async (id: string) => {
     if (!confirm('Êtes-vous sûr de vouloir supprimer cet utilisateur ?')) return;
     try {
-      await api.delete(`/users/${id}`);
+      await api.delete(`/api/users/${id}`);
       toast({ title: 'Utilisateur supprimé avec succès' });
       fetchUsers();
     } catch {
@@ -58,7 +69,7 @@ export default function Users() {
   };
 
   const fetchUsers = () => {
-    api.get('/users')
+    api.get('/api/users')
       .then(res => setUsers(res.data))
       .catch(() => toast({ title: 'Erreur', description: 'Impossible de charger les utilisateurs.' }))
       .finally(() => setLoading(false));

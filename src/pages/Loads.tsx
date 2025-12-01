@@ -58,9 +58,20 @@ export default function Loads() {
   const { data: loads = [], isLoading, refetch } = useQuery({
     queryKey: ["loads", statusFilter],
     queryFn: async () => {
-      const url = statusFilter !== "all" ? `/loads/search?status=${encodeURIComponent(statusFilter)}` : "loads/loads/summary";
-      const res = await api.get(url);
-      return res.data;
+      const companyId = localStorage.getItem("companyId") || undefined;
+
+const url =
+  statusFilter !== "all"
+    ? `/api/loads/status/${encodeURIComponent(statusFilter)}`
+    : "/api/loads";
+
+const res = await api.get(url, {
+  params: {
+    companyId,
+  },
+});
+
+return res.data;
     },
   });
 
@@ -106,8 +117,8 @@ export default function Loads() {
 
   const loadsColumns = [
     { header: t("load_id"), accessorKey: "id" },
-    { header: t("price"), accessorKey: "price" },
-    { header: t("cost"), accessorKey: "cost" },
+    { header: t("price"), accessorKey: "totalPrice" },
+    { header: t("cost"), accessorKey: "totalCost" },
     { header: t("type"), accessorKey: "type" },
     {
       header: t("pickup"),

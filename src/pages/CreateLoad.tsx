@@ -733,7 +733,12 @@ function CreateLoad() {
   const fetchLoad = useCallback(
     async (theId: string | number) => {
       try {
-        const res = await api.get(`/loads/${theId}`);
+     const companyId = localStorage.getItem("companyId");
+
+const res = await api.get(`/api/loads/${theId}`, {
+  params: { companyId }
+});
+
         const data = res.data;
         setLoad(data);
         setForm((prev) => {
@@ -761,6 +766,7 @@ function CreateLoad() {
         });
         setStatus(fixStatus(data?.status));
         setCarrierRating(data?.carrier?.rating ?? 0);
+        setAdditionalCharges(data.additionalCharges || []);
       } catch (err) {
         console.error("Failed to fetch load:", err);
       }
@@ -780,11 +786,11 @@ function CreateLoad() {
         const dispatcherReq = api.get("/dispatchers").catch(() => ({ data: [] }));
         const accountMgrReq = api.get("/account-managers").catch(() => ({ data: [] }));
         const [clientRes, carrierRes, shipperRes, consigneeRes, equipRes, dispRes, amRes] = await Promise.all([
-          api.get("/clients"),
-          api.get("/carriers"),
-          api.get("/shippers"),
-          api.get("/consignees"),
-          api.get("/equipements"),
+          api.get("/api/clients"),
+          api.get("/api/carriers"),
+          api.get("/api/shippers"),
+          api.get("/api/consignees"),
+          api.get("/api/equipements"),
           dispatcherReq,
           accountMgrReq,
         ]);
@@ -856,7 +862,7 @@ function CreateLoad() {
     setShowCharges(true);
     if (!id) return;
     try {
-      const res = await api.get(`/loads/${id}/additional-charges?type=${type}`);
+      const res = await api.get(`/api/loads/${id}/additional-charges?type=${type}`);
       const rows = (Array.isArray(res.data) ? res.data : []).filter(
         (c: any) => (Number(c?.amount) || 0) !== 0 || String(c?.name || "").trim() !== ""
       );
@@ -891,11 +897,11 @@ function CreateLoad() {
         throw e;
       }
     };
-    if (await attempt(() => api.delete(`/loads/${loadId}/additional-charges`, { params: { type } }))) return;
-    if (await attempt(() => api.delete(`/loads/${loadId}/additional-charges/${type}`))) return;
-    if (await attempt(() => api.post(`/loads/${loadId}/additional-charges/clear`, { type }))) return;
-    if (await attempt(() => api.put(`/loads/${loadId}/additional-charges`, []))) return;
-    await attempt(() => api.post(`/loads/${loadId}/additional-charges`, []));
+    if (await attempt(() => api.delete(`/api/loads/${loadId}/additional-charges`, { params: { type } }))) return;
+    if (await attempt(() => api.delete(`/api/loads/${loadId}/additional-charges/${type}`))) return;
+    if (await attempt(() => api.post(`/api/loads/${loadId}/additional-charges/clear`, { type }))) return;
+    if (await attempt(() => api.put(`/api/loads/${loadId}/additional-charges`, []))) return;
+    await attempt(() => api.post(`/api/loads/${loadId}/additional-charges`, []));
   };
 
   const saveCharges = async () => {
@@ -907,10 +913,10 @@ function CreateLoad() {
         await tryClearCharges(id, chargeType);
         if (cleaned.length) {
           try {
-            await api.put(`/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
+            await api.put(`/api/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
           } catch (e: any) {
             if (![400,404,405].includes(e?.response?.status)) throw e;
-            await api.post(`/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
+            await api.post(`/api/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
           }
         }
       }
@@ -1033,6 +1039,8 @@ function CreateLoad() {
   // Convert form to payload
   const formToPayload = (f: AnyObj) => {
     const totals = computeFreightTotals(f.freightItems || []);
+  
+
     return {
       ...f,
       id: id ? parseInt(id) : undefined,
@@ -1040,11 +1048,24 @@ function CreateLoad() {
       deliveryDate: f.deliveryDate instanceof Date ? f.deliveryDate.toISOString() : null,
       price: Number(f.price) || 0,
       cost: Number(f.cost) || 0,
-      costAdditionalCharges: Number(f.costAdditionalCharges) || 0,
-      priceAdditionalCharges: Number(f.priceAdditionalCharges) || 0,
-      totalCost: Number(f.totalCost) || 0,
-      totalPrice: Number(f.totalPrice) || 0,
-      profit: Number(f.profit) || 0,
+additionalCharges: [...additionalCharges],
+ totalPrice:
+    Number(f.price) +
+    additionalCharges
+      .filter((c) => c.type === "price")
+      .reduce((sum, c) => sum + c.amount, 0),
+
+  totalCost:
+    Number(f.cost) +
+    additionalCharges
+      .filter((c) => c.type === "cost")
+      .reduce((sum, c) => sum + c.amount, 0),
+  
+  profit:
+    (Number(f.price) +
+      additionalCharges.filter((c) => c.type === "price").reduce((s, c) => s + c.amount, 0)) -
+    (Number(f.cost) +
+      additionalCharges.filter((c) => c.type === "cost").reduce((s, c) => s + c.amount, 0)), // ← use the REAL state
       profitPourcentage: String(f.profitPourcentage ?? "0"),
       clientId: f.clientId ? Number(f.clientId) : null,
       pickUpId: f.shipperId ? Number(f.shipperId) : null,
@@ -1064,20 +1085,34 @@ function CreateLoad() {
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const payload = formToPayload(form);
+  
     try {
-      let updatedLoadId: any = id;
-      if (id) {
-        const res = await api.put(`/loads/${id}`, payload);
-        updatedLoadId = res.data.id || id;
-        toast({ title: t("update_success") });
-      } else {
-        const res = await api.post("/loads", payload);
-        updatedLoadId = res.data?.id;
+  const companyId = localStorage.getItem("companyId");
+  let updatedLoadId: any = id;
+
+ if (id) {
+  const res = await api.put(`/api/loads/${id}`, payload, {
+    params: {
+      companyId,
+    },
+  });
+  updatedLoadId = res.data.id || id;
+  toast({ title: t("update_success") });
+} else {
+  const res = await api.post("/api/loads", payload, {
+    params: {
+      companyId,
+    },
+  });
+  updatedLoadId = res.data?.id;
         toast({ title: t("submit_success") });
         if (updatedLoadId) navigate(`/loads/${updatedLoadId}`);
       }
       if (updatedLoadId) {
-        const full = await api.get(`/loads/${updatedLoadId}`);
+        const full = await api.get(`/api/loads/${updatedLoadId}`, {
+  params: {
+    companyId,
+  },});
         setForm((prev) => ({
           ...prev,
           ...full.data,
@@ -1433,7 +1468,12 @@ function CreateLoad() {
 
       {/* Carrier details popup (sheet) — rating is READ-ONLY view */}
       <Sheet open={showCarrierDetails} onOpenChange={setShowCarrierDetails}>
-        <SheetContent side="right" className="w-[420px] sm:w-[520px]">
+        <SheetContent
+  side="right"
+  className="w-[420px] sm:w-[520px]"
+  onInteractOutside={(e) => e.preventDefault()}   // <── THIS FIXES THE ISSUE
+>
+
           <SheetHeader>
             <SheetTitle>Carrier — Details</SheetTitle>
             <SheetDescription className="sr-only">View carrier contact information and rating.</SheetDescription>

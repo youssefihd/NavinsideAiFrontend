@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
+import { InputText } from "primereact/inputtext";
 
 export default function AutocompleteInput({
   label,
@@ -36,9 +37,9 @@ export default function AutocompleteInput({
     onChange(suggestion);
   };
 
-  const filteredSuggestions = suggestions.filter((s) =>
-    s.label.toLowerCase().includes(inputText.toLowerCase())
-  );
+ const filteredSuggestions = suggestions.filter(s =>
+  (s.label ?? "").toLowerCase().includes((inputText ?? "").toLowerCase())
+);
 
   const allowCreate =
     onCreate &&

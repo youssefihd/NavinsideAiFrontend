@@ -43,7 +43,7 @@ export function Navbar({
 
   useEffect(() => {
     api
-      .get("/users/me")
+      .get("/api/users/me")
       .then((res) => {
         setUser(res.data);
         setForm((f) => ({ ...f, ...res.data }));

@@ -8,8 +8,8 @@ import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-
 import { PrimeReactProvider } from "primereact/api";
 import { useMsal } from "@azure/msal-react";
 import { useEffect, useState } from "react";
-import Partners from "./pages/partners";
-
+import Partners from "./pages/Partners";
+import Signup from "./pages/Signup.tsx";
 // Layout
 import { MainLayout } from "./components/layout/MainLayout";
 
@@ -107,7 +107,7 @@ const App = () => {
             <BrowserRouter basename={basename}>
               <Routes>
                 <Route path="/login" element={<Login />} />
-
+<Route path="/signup" element={<Signup />} />
                 {/* Dashboard & Main Pages */}
                 <Route path="/" element={<MainLayout><Index /></MainLayout>} />
                 <Route path="/emails" element={<MainLayout><Emails /></MainLayout>} />
