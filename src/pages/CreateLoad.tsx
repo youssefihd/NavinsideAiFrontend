@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import api from "@/lib/axios";
+import axios from "axios";
 import { toast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,12 +34,14 @@ import {
   Search as SearchIcon,
   Star,
   Check,
+  Loader2,
 } from "lucide-react";
 import mapLoadToForm from "@/components/utils/formMapper";
 
 // shared “white by default, gradient on hover” button look for header CTAs
 const btnGhostGrad =
   "h-8 rounded-lg border border-sky-200 bg-white text-sky-700 hover:text-white hover:bg-gradient-to-r hover:from-sky-600 hover:to-violet-600 transition-colors";
+const AUTO_SAVE_DEBOUNCE_MS = 700;
 
 
 /* ---------------------------------
@@ -105,6 +108,11 @@ interface AdditionalChargeDTO {
 }
 
 type AnyObj = Record<string, any>;
+
+const normalizeCharges = (charges: AdditionalChargeDTO[]) =>
+  charges
+    .map((c) => ({ ...c, name: (c.name || "").trim() }))
+    .filter((c) => c.name !== "" || (Number(c.amount) || 0) !== 0);
 
 /* ---------------------------------
    Mock data (for search + tasks demo)
@@ -193,6 +201,7 @@ function PageHeader({
   onLoadIdChange,
   onStatusChange,
   onSave,
+  autoSaveActive,
   onDownloadLC,
   onDownloadBOL,
   onInvoice,
@@ -213,6 +222,7 @@ function PageHeader({
   onLoadIdChange: (value: string) => void;
   onStatusChange: (v: string) => void;
   onSave: () => void;
+  autoSaveActive: boolean;
   onDownloadLC: () => void;
   onDownloadBOL: () => void;
   onInvoice: () => void;
@@ -379,6 +389,13 @@ function PageHeader({
               </div>
             </SheetContent>
           </Sheet>
+
+          {autoSaveActive && (
+            <div className="flex items-center gap-1 rounded-md bg-sky-50 px-2 py-1 text-[11px] font-medium text-sky-700">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" />
+              Auto-saving
+            </div>
+          )}
 
           {/* Save */}
           <button
@@ -554,7 +571,8 @@ function CreateLoad() {
   const { id: paramId } = useParams();
   const id = paramId;
   const navigate = useNavigate();
-
+ const [searchMode, setSearchMode] = useState(false);
+  const [searchResults, setSearchResults] = useState<FakeLoad[]>([]);
   // POPUP MODE
   const [searchParams] = useSearchParams();
   const isPopupMode = searchParams.get("popup") === "true";
@@ -581,6 +599,7 @@ function CreateLoad() {
   const [status, setStatus] = useState<StatusValue>("Quoting");
 
   const [showCharges, setShowCharges] = useState(false);
+  const [pendingChargesClose, setPendingChargesClose] = useState(false);
   const [chargeType, setChargeType] = useState<"price" | "cost">("price");
   const [additionalCharges, setAdditionalCharges] = useState<AdditionalChargeDTO[]>([]);
 
@@ -625,6 +644,15 @@ function CreateLoad() {
   const preSearchLoadIdRef = useRef<string | null>(null);
   const [searchSubmitted, setSearchSubmitted] = useState(false);
   const [searchStatus, setSearchStatus] = useState<string>("");
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSaveCancelRef = useRef<ReturnType<typeof axios.CancelToken.source> | null>(null);
+  const autoSaveIdRef = useRef<string | null>(id ?? null);
+  const latestFormRef = useRef<AnyObj>({ ...INITIAL_FORM });
+  const latestChargesRef = useRef<AdditionalChargeDTO[]>([]);
+  const latestCarrierRatingRef = useRef<number>(0);
+  const hasUnsavedChangesRef = useRef(false);
+  const [isAutoSaving, setIsAutoSaving] = useState(false);
+  const [hasPendingAutoSave, setHasPendingAutoSave] = useState(false);
 
   // TASK SHEET state (list + draft)
   const [openTask, setOpenTask] = useState(false);
@@ -685,6 +713,53 @@ function CreateLoad() {
     });
   }, [fin.priceTot, fin.costTot, fin.profit, fin.profitPct]);
 
+  useEffect(() => {
+    latestFormRef.current = form;
+  }, [form]);
+
+  useEffect(() => {
+    latestChargesRef.current = additionalCharges;
+  }, [additionalCharges]);
+
+  useEffect(() => {
+    latestCarrierRatingRef.current = carrierRating;
+  }, [carrierRating]);
+
+  useEffect(() => {
+    autoSaveIdRef.current = id ?? null;
+  }, [id]);
+
+  useEffect(() => {
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+      if (autoSaveCancelRef.current) {
+        autoSaveCancelRef.current.cancel("Auto-save canceled on unmount.");
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const cleaned = normalizeCharges(additionalCharges);
+    const priceAdd = cleaned
+      .filter((c) => c.type === "price")
+      .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+    const costAdd = cleaned
+      .filter((c) => c.type === "cost")
+      .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+
+    setForm((prev: AnyObj) => {
+      const next = {
+        ...prev,
+        priceAdditionalCharges: String(priceAdd),
+        costAdditionalCharges: String(costAdd),
+      };
+      const changed =
+        next.priceAdditionalCharges !== prev.priceAdditionalCharges ||
+        next.costAdditionalCharges !== prev.costAdditionalCharges;
+      return changed ? next : prev;
+    });
+  }, [additionalCharges]);
+
   const [nextIdAlloc, setNextIdAlloc] = useState<number | null>(null);
 
    /* ---------------------------------
@@ -730,49 +805,53 @@ function CreateLoad() {
   /* ---------------------------------
      Fetch & Effects
   ---------------------------------- */
-  const fetchLoad = useCallback(
-    async (theId: string | number) => {
-      try {
-     const companyId = localStorage.getItem("companyId");
-
-const res = await api.get(`/api/loads/${theId}`, {
-  params: { companyId }
-});
-
-        const data = res.data;
-        setLoad(data);
-        setForm((prev) => {
-          const mapped = mapLoadToForm ? mapLoadToForm(data, prev) : prev;
-          const normalizedStatus = fixStatus(data?.status);
-          return {
-            ...mapped,
-            status: normalizedStatus,
-            pickupDate: data.pickupDate ? new Date(data.pickupDate) : null,
-            deliveryDate: data.deliveryDate ? new Date(data.deliveryDate) : null,
-            pickupNumber: data.pickupNumber ?? "",
-            dropoffNumber: data.dropoffNumber ?? "",
-            // carrier
-            carrierId: data.carrier?.id ?? null,
-            carrierCompanyName: data.carrier?.companyName ?? "",
-            carrierDispatcher: data.carrier?.dispatcher ?? "",
-            carrierEmail: data.carrier?.email ?? "",
-            carrierAddress: data.carrier?.address ?? "",
-            carrierCompanyNumber: data.carrier?.companyNumber ?? "",
-            dispatcherId: data.dispatcherId ?? prev.dispatcherId ?? null,
-            accountManagerId: data.accountManagerId ?? prev.accountManagerId ?? null,
-            equipmentIds: Array.isArray(data.equipements) ? data.equipements.map((eq: any) => eq.id) : [],
-            codType: data.codType || prev.codType || "COLLECT",
-          };
-        });
-        setStatus(fixStatus(data?.status));
-        setCarrierRating(data?.carrier?.rating ?? 0);
-        setAdditionalCharges(data.additionalCharges || []);
-      } catch (err) {
-        console.error("Failed to fetch load:", err);
+ const fetchLoad = useCallback(
+  async (theId: string | number) => {
+    console.log("🔍 fetchLoad called with ID:", theId);
+    
+    try {
+      const companyId = localStorage.getItem("companyId");
+      console.log("🏢 companyId from localStorage:", companyId);
+      
+      if (!companyId) {
+        console.warn("⚠️ No companyId found in localStorage");
+        // Optionally: try without companyId
+        // or show a toast to the user
       }
-    },
-    []
-  );
+
+      console.log("📡 Making API request to:", `/api/loads/${theId}`);
+      
+      const res = await api.get(`/api/loads/${theId}`, {
+        params: { companyId }
+      });
+
+      console.log("✅ API Response received:", res.data);
+      
+      const data = res.data;
+      console.log("testttt"); // Your test log
+      
+      setLoad(data);
+      
+      // ... rest of your code
+      
+    } catch (err: any) {
+      console.error("❌ Failed to fetch load:", err);
+      console.error("❌ Error details:", {
+        message: err.message,
+        response: err.response?.data,
+        status: err.response?.status
+      });
+      
+      // Show error to user
+      toast({
+        title: "Error loading data",
+        description: err.response?.data?.message || "Failed to fetch load",
+        variant: "destructive"
+      });
+    }
+  },
+  []
+);
 
   useEffect(() => {
     if (!id) {
@@ -780,34 +859,16 @@ const res = await api.get(`/api/loads/${theId}`, {
     }
   }, [id]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const dispatcherReq = api.get("/dispatchers").catch(() => ({ data: [] }));
-        const accountMgrReq = api.get("/account-managers").catch(() => ({ data: [] }));
-        const [clientRes, carrierRes, shipperRes, consigneeRes, equipRes, dispRes, amRes] = await Promise.all([
-          api.get("/api/clients"),
-          api.get("/api/carriers"),
-          api.get("/api/shippers"),
-          api.get("/api/consignees"),
-          api.get("/api/equipements"),
-          dispatcherReq,
-          accountMgrReq,
-        ]);
-        setClients(clientRes.data);
-        setCarriers(carrierRes.data);
-        setShippers(shipperRes.data);
-        setConsignees(consigneeRes.data);
-        setEquipments(equipRes.data);
-        setDispatchers(Array.isArray((dispRes as any)?.data) ? (dispRes as any).data : []);
-        setAccountManagers(Array.isArray((amRes as any)?.data) ? (amRes as any).data : []);
-        if (id) await fetchLoad(id);
-      } catch (err) {
-        toast({ title: t("error"), description: t("error_loading") });
-        console.error(err);
-      }
-    })();
-  }, [id, t, fetchLoad]);
+
+useEffect(() => {
+  console.log("=".repeat(50));
+  console.log("ROUTE PARAMS DEBUG:");
+  console.log("  id from useParams:", id);
+  console.log("  paramId:", paramId);
+  console.log("  Type:", typeof id);
+  console.log("  Truthy?:", !!id);
+  console.log("=".repeat(50));
+}, [id, paramId]);
 
   useEffect(() => {
     if (!id) return;
@@ -822,34 +883,26 @@ const res = await api.get(`/api/loads/${theId}`, {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     if (name === "pickupDate" || name === "deliveryDate") {
-      setForm((prev) => ({ ...prev, [name]: value ? new Date(value) : null }));
+      updateForm((prev) => ({ ...prev, [name]: value ? new Date(value) : null }));
     } else {
-      setForm((prev) => ({ ...prev, [name]: value }));
+      updateForm((prev) => ({ ...prev, [name]: value }));
     }
   };
 
-  const handleStatusChange = async (newStatus: StatusValue) => {
+  const handleStatusChange = (newStatus: StatusValue) => {
     const s = fixStatus(newStatus);
     setStatus(s);
-    setForm((prev) => ({ ...prev, status: s }));
-    if (id) {
-      try {
-        await api.patch(`/loads/${id}/status`, { status: s });
-      } catch (error) {
-        console.error("Failed to update status", error);
-        toast({ title: t("error"), description: t("submit_fail") });
-      }
-    }
+    updateForm((prev) => ({ ...prev, status: s }));
   };
 
   const handleHeaderStatusChange = (value: string) => {
     if (searchMode) {
       if (value === SEARCH_STATUS_ANY) {
         setSearchStatus("");
-        setForm((prev: AnyObj) => ({ ...prev, status: "" }));
+        updateForm((prev: AnyObj) => ({ ...prev, status: "" }));
       } else {
         setSearchStatus(value);
-        setForm((prev: AnyObj) => ({ ...prev, status: value }));
+        updateForm((prev: AnyObj) => ({ ...prev, status: value }));
       }
       return;
     }
@@ -857,23 +910,24 @@ const res = await api.get(`/api/loads/${theId}`, {
   };
 
   const openCharges = async (type: "price" | "cost") => {
-    setChargeType(type);
-    setAdditionalCharges([]);
-    setShowCharges(true);
-    if (!id) return;
-    try {
-      const res = await api.get(`/api/loads/${id}/additional-charges?type=${type}`);
-      const rows = (Array.isArray(res.data) ? res.data : []).filter(
-        (c: any) => (Number(c?.amount) || 0) !== 0 || String(c?.name || "").trim() !== ""
-      );
-      setAdditionalCharges(rows);
-    } catch (err) {
-      console.error("Failed to fetch charges", err);
-    }
-  };
+   setChargeType(type);
+   setShowCharges(true);
 
+if (id) {
+  try {
+    const res = await api.get(`/api/loads/${id}/additional-charges?type=${type}`);
+    const rows = Array.isArray(res.data)
+      ? res.data.filter((c) => (Number(c.amount) || 0) !== 0 || c.name?.trim() !== "")
+      : [];
+
+    setAdditionalCharges(rows);
+  } catch (e) {
+    console.error("Failed to fetch charges", e);
+  }
+}
+  };
   const updateCharge = (index: number, field: "name" | "amount", value: string) => {
-    setAdditionalCharges((prev) => {
+    updateAdditionalCharges((prev) => {
       const updated = [...prev];
       updated[index] = {
         ...updated[index],
@@ -885,60 +939,13 @@ const res = await api.get(`/api/loads/${theId}`, {
   };
 
   const addNewCharge = () => {
-    setAdditionalCharges((prev) => [...prev, { name: "", amount: 0, type: chargeType }]);
+    updateAdditionalCharges((prev) => [...prev, { name: "", amount: 0, type: chargeType }]);
   };
 
-  const tryClearCharges = async (loadId: string | number, type: "price" | "cost") => {
-    const attempt = async (fn: () => Promise<any>) => {
-      try { await fn(); return true; } catch (e: any) {
-        const sc = e?.response?.status;
-        if (sc === 401) throw e;
-        if ([400,404,405].includes(sc)) return false;
-        throw e;
-      }
-    };
-    if (await attempt(() => api.delete(`/api/loads/${loadId}/additional-charges`, { params: { type } }))) return;
-    if (await attempt(() => api.delete(`/api/loads/${loadId}/additional-charges/${type}`))) return;
-    if (await attempt(() => api.post(`/api/loads/${loadId}/additional-charges/clear`, { type }))) return;
-    if (await attempt(() => api.put(`/api/loads/${loadId}/additional-charges`, []))) return;
-    await attempt(() => api.post(`/api/loads/${loadId}/additional-charges`, []));
-  };
-
-  const saveCharges = async () => {
-    const cleaned = additionalCharges
-      .map((c) => ({ ...c, name: String(c.name ?? "").trim() }))
-      .filter((c) => (Number(c.amount) || 0) !== 0 || c.name !== "");
-    try {
-      if (id) {
-        await tryClearCharges(id, chargeType);
-        if (cleaned.length) {
-          try {
-            await api.put(`/api/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
-          } catch (e: any) {
-            if (![400,404,405].includes(e?.response?.status)) throw e;
-            await api.post(`/api/loads/${id}/additional-charges`, cleaned.map((c) => ({ ...c, type: chargeType })));
-          }
-        }
-      }
-      const total = cleaned.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-      setForm((prev) => ({
-        ...prev,
-        ...(chargeType === "price"
-          ? { priceAdditionalCharges: String(total) }
-          : { costAdditionalCharges: String(total) }),
-      }));
-      setAdditionalCharges(cleaned);
-      setShowCharges(false);
-      toast({ title: "Success", description: cleaned.length ? "Charges saved." : "Charges cleared." });
-    } catch (error: any) {
-      if (error?.response?.status === 401) {
-        toast({ title: "Session expired", description: "Please sign in again." });
-      } else {
-        console.error(error);
-        toast({ title: "Error", description: "Failed to save charges." });
-      }
-    }
-  };
+const saveCharges = async () => {
+  const ok = await flushAutoSave({ showToast: true, force: true });
+  if (ok) setShowCharges(false);
+};
 
   const postUpdate = async () => {
     if (!id || !newUpdate.trim()) return;
@@ -1082,50 +1089,193 @@ additionalCharges: [...additionalCharges],
     };
   };
 
+  const buildPayload = (
+    f: AnyObj,
+    opts?: {
+      id?: string | number | null;
+      charges?: AdditionalChargeDTO[];
+      carrierRating?: number;
+    }
+  ) => {
+    const totals = computeFreightTotals(f.freightItems || []);
+    const cleanedCharges = normalizeCharges(opts?.charges ?? additionalCharges);
+    const priceAdd = cleanedCharges
+      .filter((c) => c.type === "price")
+      .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+    const costAdd = cleanedCharges
+      .filter((c) => c.type === "cost")
+      .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+    const payloadId = opts?.id ?? id;
+
+    return {
+      ...f,
+      id: payloadId ? Number(payloadId) : undefined,
+      pickupDate: f.pickupDate instanceof Date ? f.pickupDate.toISOString() : null,
+      deliveryDate: f.deliveryDate instanceof Date ? f.deliveryDate.toISOString() : null,
+      price: Number(f.price) || 0,
+      cost: Number(f.cost) || 0,
+      additionalCharges: cleanedCharges,
+      totalPrice: (Number(f.price) || 0) + priceAdd,
+      totalCost: (Number(f.cost) || 0) + costAdd,
+      profit: (Number(f.price) || 0) + priceAdd - ((Number(f.cost) || 0) + costAdd),
+      profitPourcentage: String(f.profitPourcentage ?? "0"),
+      clientId: f.clientId ? Number(f.clientId) : null,
+      pickUpId: f.shipperId ? Number(f.shipperId) : null,
+      deliveryId: f.consigneeId ? Number(f.consigneeId) : null,
+      equipementIds: (f.equipmentIds ?? []).map((x: any) => Number(x)),
+      type: f.type,
+      dimensions: totals.dimsString,
+      weight: String(totals.totalWeightLb),
+      quantity: String(totals.totalQty),
+      carrier: { id: f.carrierId ?? null, rating: Number(opts?.carrierRating ?? carrierRating) || 0 },
+      dispatcherId: f.dispatcherId ?? null,
+      accountManagerId: f.accountManagerId ?? null,
+      status: fixStatus(f.status),
+    };
+  };
+
+  const saveLoad = useCallback(
+    async (opts?: { showToast?: boolean; force?: boolean }) => {
+      if (searchMode) return false;
+      const force = opts?.force ?? false;
+      if (!force && !hasUnsavedChangesRef.current && !autoSaveTimerRef.current) {
+        return true;
+      }
+
+      const payload = buildPayload(latestFormRef.current, {
+        id: autoSaveIdRef.current,
+        charges: latestChargesRef.current,
+        carrierRating: latestCarrierRatingRef.current,
+      });
+
+      if (autoSaveCancelRef.current) {
+        autoSaveCancelRef.current.cancel("Superseded by newer save.");
+      }
+      const source = axios.CancelToken.source();
+      autoSaveCancelRef.current = source;
+      setIsAutoSaving(true);
+      setHasPendingAutoSave(false);
+
+      try {
+        const companyId = localStorage.getItem("companyId");
+        let updatedLoadId: string | number | null = autoSaveIdRef.current;
+
+        if (updatedLoadId) {
+          const res = await api.put(`/api/loads/${updatedLoadId}`, payload, {
+            params: { companyId },
+            cancelToken: source.token,
+          });
+          updatedLoadId = res.data?.id ?? updatedLoadId;
+          if (opts?.showToast) toast({ title: t("update_success") });
+        } else {
+          const res = await api.post("/api/loads", payload, {
+            params: { companyId },
+            cancelToken: source.token,
+          });
+          updatedLoadId = res.data?.id ?? null;
+          if (opts?.showToast) toast({ title: t("submit_success") });
+        }
+
+        if (updatedLoadId && String(updatedLoadId) !== autoSaveIdRef.current) {
+          autoSaveIdRef.current = String(updatedLoadId);
+          if (!id) navigate(`/loads/${updatedLoadId}`);
+        }
+
+        hasUnsavedChangesRef.current = false;
+        return true;
+      } catch (error) {
+        if (axios.isCancel(error)) return false;
+        console.error("Auto-save failed:", error);
+        if (opts?.showToast) toast({ title: t("error"), description: t("submit_fail") });
+        return false;
+      } finally {
+        if (autoSaveCancelRef.current === source) {
+          autoSaveCancelRef.current = null;
+          setIsAutoSaving(false);
+        }
+      }
+    },
+    [buildPayload, id, navigate, searchMode, t]
+  );
+
+  const queueAutoSave = useCallback(
+    (nextForm?: AnyObj) => {
+      if (searchMode) return;
+      if (nextForm) latestFormRef.current = nextForm;
+      hasUnsavedChangesRef.current = true;
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+      setHasPendingAutoSave(true);
+      autoSaveTimerRef.current = setTimeout(() => {
+        autoSaveTimerRef.current = null;
+        void saveLoad();
+      }, AUTO_SAVE_DEBOUNCE_MS);
+    },
+    [saveLoad, searchMode]
+  );
+
+  const flushAutoSave = useCallback(
+    async (opts?: { showToast?: boolean; force?: boolean }) => {
+      if (searchMode) return true;
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      setHasPendingAutoSave(false);
+      return saveLoad(opts);
+    },
+    [saveLoad, searchMode]
+  );
+
+  const updateForm = useCallback(
+    (updater: AnyObj | ((prev: AnyObj) => AnyObj)) => {
+      setForm((prev) => {
+        const next = typeof updater === "function" ? (updater as (p: AnyObj) => AnyObj)(prev) : updater;
+        latestFormRef.current = next;
+        queueAutoSave(next);
+        return next;
+      });
+    },
+    [queueAutoSave]
+  );
+
+  const updateAdditionalCharges = useCallback(
+    (updater: AdditionalChargeDTO[] | ((prev: AdditionalChargeDTO[]) => AdditionalChargeDTO[])) => {
+      setAdditionalCharges((prev) => {
+        const next = typeof updater === "function"
+          ? (updater as (p: AdditionalChargeDTO[]) => AdditionalChargeDTO[])(prev)
+          : updater;
+        latestChargesRef.current = next;
+        queueAutoSave();
+        return next;
+      });
+    },
+    [queueAutoSave]
+  );
+
+  const handleFormBlur = useCallback(() => {
+    void flushAutoSave();
+  }, [flushAutoSave]);
+
+  const handleChargesOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) {
+        setShowCharges(true);
+        return;
+      }
+      if (pendingChargesClose) return;
+      setPendingChargesClose(true);
+      void flushAutoSave().then((ok) => {
+        if (ok) setShowCharges(false);
+        setPendingChargesClose(false);
+      });
+    },
+    [flushAutoSave, pendingChargesClose]
+  );
+
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const payload = formToPayload(form);
-  
-    try {
-  const companyId = localStorage.getItem("companyId");
-  let updatedLoadId: any = id;
-
- if (id) {
-  const res = await api.put(`/api/loads/${id}`, payload, {
-    params: {
-      companyId,
-    },
-  });
-  updatedLoadId = res.data.id || id;
-  toast({ title: t("update_success") });
-} else {
-  const res = await api.post("/api/loads", payload, {
-    params: {
-      companyId,
-    },
-  });
-  updatedLoadId = res.data?.id;
-        toast({ title: t("submit_success") });
-        if (updatedLoadId) navigate(`/loads/${updatedLoadId}`);
-      }
-      if (updatedLoadId) {
-        const full = await api.get(`/api/loads/${updatedLoadId}`, {
-  params: {
-    companyId,
-  },});
-        setForm((prev) => ({
-          ...prev,
-          ...full.data,
-          pickupDate: full.data.pickupDate ? new Date(full.data.pickupDate) : null,
-          deliveryDate: full.data.deliveryDate ? new Date(full.data.deliveryDate) : null,
-          pickupNumber: full.data.pickupNumber ?? "",
-          dropoffNumber: full.data.dropoffNumber ?? "",
-        }));
-      }
-    } catch (error) {
-      console.error("Error submitting form:", error);
-      toast({ title: t("error"), description: t("submit_fail") });
-    }
+    const ok = await flushAutoSave({ showToast: true, force: true });
+    if (!ok) throw new Error("Manual save failed.");
   };
 
 
@@ -1134,11 +1284,17 @@ additionalCharges: [...additionalCharges],
   ---------------------------------- */
 
   // When user clicks Search, wipe the form & enter search mode
-  const [searchMode, setSearchMode] = useState(false);
-  const [searchResults, setSearchResults] = useState<FakeLoad[]>([]);
 
   useEffect(() => {
-    if (!searchMode) setSearchStatus("");
+    if (!searchMode) {
+      setSearchStatus("");
+      return;
+    }
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    setHasPendingAutoSave(false);
   }, [searchMode]);
 
   const searchDraft = useMemo(() => {
@@ -1187,8 +1343,10 @@ additionalCharges: [...additionalCharges],
     return results;
   }, [searchDraft]);
 
-  const handleSearchClick = () => {
+  const handleSearchClick = async () => {
     if (!searchMode) {
+      const ok = await flushAutoSave();
+      if (!ok) return;
       preSearchFormRef.current = { ...form };
       preSearchLoadIdRef.current = id ?? null;
       setForm(buildBlankSearchForm(form));
@@ -1275,7 +1433,9 @@ additionalCharges: [...additionalCharges],
     const sameStatusIds = idsByStatus(pool, status);
     const idx = sameStatusIds.indexOf(currentId);
     if (idx <= 0) return;
-    navigate(`/loads/${sameStatusIds[idx - 1]}`);
+    void flushAutoSave().then((ok) => {
+      if (ok) navigate(`/loads/${sameStatusIds[idx - 1]}`);
+    });
   };
 
   const goNext = () => {
@@ -1285,7 +1445,9 @@ additionalCharges: [...additionalCharges],
     const sameStatusIds = idsByStatus(pool, status);
     const idx = sameStatusIds.indexOf(currentId);
     if (idx < 0 || idx >= sameStatusIds.length - 1) return;
-    navigate(`/loads/${sameStatusIds[idx + 1]}`);
+    void flushAutoSave().then((ok) => {
+      if (ok) navigate(`/loads/${sameStatusIds[idx + 1]}`);
+    });
   };
 
   /* ---------------------------------
@@ -1305,12 +1467,16 @@ additionalCharges: [...additionalCharges],
   ---------------------------------- */
   const selectedConsignee = consignees.find((c) => c.id === form.consigneeId);
   const headerStatusValue = searchMode ? (searchStatus || SEARCH_STATUS_ANY) : status;
+  const autoSaveActive = isAutoSaving || hasPendingAutoSave;
 
   /* ---------------------------------
      Render
   ---------------------------------- */
   return (
-    <div className={`max-w-[1400px] mx-auto mt-4 p-2 space-y-4 ${isPopupMode ? "!max-w-none" : ""}`}>
+    <div
+      className={`max-w-[1400px] mx-auto mt-4 p-2 space-y-4 ${isPopupMode ? "!max-w-none" : ""}`}
+      onBlur={handleFormBlur}
+    >
       {isPopupMode && (
         <style id="__popup_chrome_hide">{`
           body[data-hide-chrome="true"] [data-app-chrome="topbar"],
@@ -1339,13 +1505,14 @@ additionalCharges: [...additionalCharges],
   status={headerStatusValue}
   loadIdValue={form.trackingNumber || ""}
   onLoadIdChange={(value) =>
-    setForm((prev: AnyObj) => ({
+    updateForm((prev: AnyObj) => ({
       ...prev,
       trackingNumber: value,
     }))
   }
   onStatusChange={handleHeaderStatusChange}
   onSave={handleSubmit}
+  autoSaveActive={autoSaveActive}
   onDownloadLC={downloadPdf}
   onDownloadBOL={downloadBillOfLading}
   onInvoice={viewInvoice}
@@ -1372,7 +1539,7 @@ additionalCharges: [...additionalCharges],
               options={equipmentOptions}
               value={equipmentValue}
               onChange={(selected: any) =>
-                setForm((p: AnyObj) => ({
+                updateForm((p: AnyObj) => ({
                   ...p,
                   equipmentIds: (selected ?? []).map((o: any) => o.value),
                 }))
@@ -1389,7 +1556,7 @@ additionalCharges: [...additionalCharges],
                   ? { id: form.clientId, label: clients.find((c) => c.id === form.clientId)?.companyName }
                   : null
               }
-              onChange={(val) => setForm((p: AnyObj) => ({ ...p, clientId: val?.id ?? null }))}
+              onChange={(val) => updateForm((p: AnyObj) => ({ ...p, clientId: val?.id ?? null }))}
               suggestions={clients.map((c) => ({ id: c.id, label: c.companyName }))}
             />
           </div>
@@ -1399,7 +1566,7 @@ additionalCharges: [...additionalCharges],
             <label className="block text-xs font-medium mb-1">COD Type</label>
             <Select
               value={form.codType}
-              onValueChange={(val) => setForm((p: AnyObj) => ({ ...p, codType: val }))}
+              onValueChange={(val) => updateForm((p: AnyObj) => ({ ...p, codType: val }))}
             >
               <SelectTrigger className="h-9">
                 <SelectValue />
@@ -1417,7 +1584,7 @@ additionalCharges: [...additionalCharges],
             <label className="block text-xs font-medium mb-1">Type</label>
             <Select
               value={form.type}
-              onValueChange={(val) => setForm((p: AnyObj) => ({ ...p, type: val }))}
+              onValueChange={(val) => updateForm((p: AnyObj) => ({ ...p, type: val }))}
             >
               <SelectTrigger className="h-9">
                 <SelectValue />
@@ -1562,7 +1729,7 @@ additionalCharges: [...additionalCharges],
                     type="time"
                     value={form.startShippingHours || ""}
                     onChange={(e) =>
-                      setForm((p: AnyObj) => ({
+                      updateForm((p: AnyObj) => ({
                         ...p,
                         startShippingHours: e.target.value,
                         appointment: "yes",
@@ -1592,7 +1759,7 @@ additionalCharges: [...additionalCharges],
                     type="time"
                     value={form.startReceivingHours || ""}
                     onChange={(e) =>
-                      setForm((p: AnyObj) => ({
+                      updateForm((p: AnyObj) => ({
                         ...p,
                         startReceivingHours: e.target.value,
                         appointment: "yes",
@@ -1625,7 +1792,7 @@ additionalCharges: [...additionalCharges],
                       <Input
                         value={it.quantity || "1"}
                         onChange={(e) =>
-                          setForm((p: AnyObj) => {
+                          updateForm((p: AnyObj) => {
                             const items = [...(p.freightItems || [])];
                             items[idx] = { ...items[idx], quantity: e.target.value };
                             return { ...p, freightItems: items };
@@ -1640,7 +1807,7 @@ additionalCharges: [...additionalCharges],
                       variant="outline"
                       size="icon"
                       onClick={() =>
-                        setForm((p: AnyObj) => ({
+                        updateForm((p: AnyObj) => ({
                           ...p,
                           freightItems: (p.freightItems || []).filter((x: AnyObj) => x.id !== it.id),
                         }))
@@ -1658,7 +1825,7 @@ additionalCharges: [...additionalCharges],
                   <Input
                     value={it.kind || ""}
                     onChange={(e) =>
-                      setForm((p: AnyObj) => {
+                      updateForm((p: AnyObj) => {
                         const items = [...(p.freightItems || [])];
                         items[idx] = { ...items[idx], kind: e.target.value };
                         return { ...p, freightItems: items };
@@ -1677,7 +1844,7 @@ additionalCharges: [...additionalCharges],
                       placeholder="L"
                       value={it.length || ""}
                       onChange={(e) =>
-                        setForm((p: AnyObj) => {
+                        updateForm((p: AnyObj) => {
                           const items = [...(p.freightItems || [])];
                           items[idx] = { ...items[idx], length: e.target.value };
                           return { ...p, freightItems: items };
@@ -1689,7 +1856,7 @@ additionalCharges: [...additionalCharges],
                       placeholder="W"
                       value={it.width || ""}
                       onChange={(e) =>
-                        setForm((p: AnyObj) => {
+                        updateForm((p: AnyObj) => {
                           const items = [...(p.freightItems || [])];
                           items[idx] = { ...items[idx], width: e.target.value };
                           return { ...p, freightItems: items };
@@ -1701,7 +1868,7 @@ additionalCharges: [...additionalCharges],
                       placeholder="H"
                       value={it.height || ""}
                       onChange={(e) =>
-                        setForm((p: AnyObj) => {
+                        updateForm((p: AnyObj) => {
                           const items = [...(p.freightItems || [])];
                           items[idx] = { ...items[idx], height: e.target.value };
                           return { ...p, freightItems: items };
@@ -1720,7 +1887,7 @@ additionalCharges: [...additionalCharges],
                       placeholder="e.g. 500"
                       value={it.weightPerUnit || ""}
                       onChange={(e) =>
-                        setForm((p: AnyObj) => {
+                        updateForm((p: AnyObj) => {
                           const items = [...(p.freightItems || [])];
                           items[idx] = { ...items[idx], weightPerUnit: e.target.value };
                           return { ...p, freightItems: items };
@@ -1731,7 +1898,7 @@ additionalCharges: [...additionalCharges],
                     <Select
                       value={it.weightUnit || "lb"}
                       onValueChange={(val) =>
-                        setForm((p: AnyObj) => {
+                        updateForm((p: AnyObj) => {
                           const items = [...(p.freightItems || [])];
                           items[idx] = { ...items[idx], weightUnit: val as "lb" | "kg" };
                           return { ...p, freightItems: items };
@@ -1757,7 +1924,7 @@ additionalCharges: [...additionalCharges],
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  setForm((p: AnyObj) => {
+                  updateForm((p: AnyObj) => {
                     const current = Array.isArray(p.freightItems) ? p.freightItems : [];
                     const next = [
                       ...current,
@@ -2010,7 +2177,7 @@ additionalCharges: [...additionalCharges],
                 suggestions={shippers.map((s) => ({ id: s.id, label: s.companyName }))}
                 onInputChange={(text) => {
                   if (text.trim() === "") {
-                    setForm((p: AnyObj) => ({
+                    updateForm((p: AnyObj) => ({
                       ...p,
                       shipperId: null,
                       shipperCompanyName: "",
@@ -2025,13 +2192,13 @@ additionalCharges: [...additionalCharges],
                       shippingHours: "",
                     }));
                   } else {
-                    setForm((p: AnyObj) => ({ ...p, shipperCompanyName: text, shipperId: null }));
+                    updateForm((p: AnyObj) => ({ ...p, shipperCompanyName: text, shipperId: null }));
                   }
                 }}
                 onChange={(val) => {
                   const selected = shippers.find((s) => s.id === val?.id);
                   if (selected) {
-                    setForm((p: AnyObj) => ({
+                    updateForm((p: AnyObj) => ({
                       ...p,
                       shipperId: selected.id,
                       shipperCompanyName: selected.companyName,
@@ -2123,7 +2290,7 @@ additionalCharges: [...additionalCharges],
                   <label className="block text-xs font-medium mb-0.5">{t("country")}</label>
                   <Select
                     value={form.shipperCountry || ""}
-                    onValueChange={(value) => setForm((p: AnyObj) => ({ ...p, shipperCountry: value, shipperProvince: "" }))}
+                    onValueChange={(value) => updateForm((p: AnyObj) => ({ ...p, shipperCountry: value, shipperProvince: "" }))}
                   >
                     <SelectTrigger><SelectValue placeholder="Select Country" /></SelectTrigger>
                     <SelectContent>
@@ -2136,7 +2303,7 @@ additionalCharges: [...additionalCharges],
                   <label className="block text-xs font-medium mb-0.5">{t("province")}</label>
                   <Select
                     value={form.shipperProvince || ""}
-                    onValueChange={(value) => setForm((p: AnyObj) => ({ ...p, shipperProvince: value }))}
+                    onValueChange={(value) => updateForm((p: AnyObj) => ({ ...p, shipperProvince: value }))}
                     disabled={!form.shipperCountry}
                   >
                     <SelectTrigger><SelectValue placeholder="Select Province/State" /></SelectTrigger>
@@ -2207,7 +2374,7 @@ additionalCharges: [...additionalCharges],
                 suggestions={consignees.map((c) => ({ id: c.id, label: c.companyName }))}
                 onInputChange={(text) => {
                   if (text.trim() === "") {
-                    setForm((p: AnyObj) => ({
+                    updateForm((p: AnyObj) => ({
                       ...p,
                       consigneeId: null,
                       consigneeCompanyName: "",
@@ -2222,14 +2389,14 @@ additionalCharges: [...additionalCharges],
                       receivingHours: "",
                     }));
                   } else {
-                    setForm((p: AnyObj) => ({ ...p, consigneeCompanyName: text, consigneeId: null }));
+                    updateForm((p: AnyObj) => ({ ...p, consigneeCompanyName: text, consigneeId: null }));
                   }
                 }}
                 value={selectedConsignee ? { id: selectedConsignee.id, label: selectedConsignee.companyName } : null}
                 onChange={(val) => {
                   const c = consignees.find((x) => x.id === val?.id);
                   if (c) {
-                    setForm((p: AnyObj) => ({
+                    updateForm((p: AnyObj) => ({
                       ...p,
                       consigneeId: c.id,
                       consigneeCompanyName: c.companyName,
@@ -2321,7 +2488,7 @@ additionalCharges: [...additionalCharges],
                   <label className="block text-xs font-medium mb-0.5">{t("country")}</label>
                   <Select
                     value={form.consigneeCountry || ""}
-                    onValueChange={(value) => setForm((p: AnyObj) => ({ ...p, consigneeCountry: value, consigneeProvince: "" }))}
+                    onValueChange={(value) => updateForm((p: AnyObj) => ({ ...p, consigneeCountry: value, consigneeProvince: "" }))}
                   >
                     <SelectTrigger><SelectValue placeholder="Select Country" /></SelectTrigger>
                     <SelectContent>
@@ -2334,7 +2501,7 @@ additionalCharges: [...additionalCharges],
                   <label className="block text-xs font-medium mb-0.5">{t("province")}</label>
                   <Select
                     value={form.consigneeProvince || ""}
-                    onValueChange={(value) => setForm((p: AnyObj) => ({ ...p, consigneeProvince: value }))}
+                    onValueChange={(value) => updateForm((p: AnyObj) => ({ ...p, consigneeProvince: value }))}
                     disabled={!form.consigneeCountry}
                   >
                     <SelectTrigger><SelectValue placeholder="Select Province/State" /></SelectTrigger>
@@ -2470,7 +2637,7 @@ additionalCharges: [...additionalCharges],
                 <label className="block text-xs font-medium mb-1">Dispatcher</label>
                 <Select
                   value={String(form.dispatcherId ?? "")}
-                  onValueChange={(v) => setForm((p: AnyObj) => ({ ...p, dispatcherId: v ? Number(v) : null }))}
+                  onValueChange={(v) => updateForm((p: AnyObj) => ({ ...p, dispatcherId: v ? Number(v) : null }))}
                 >
                   <SelectTrigger className="h-9">
                     <SelectValue placeholder="Select Dispatcher" />
@@ -2486,7 +2653,7 @@ additionalCharges: [...additionalCharges],
                 <label className="block text-xs font-medium mb-1">Account Manager</label>
                 <Select
                   value={String(form.accountManagerId ?? "")}
-                  onValueChange={(v) => setForm((p: AnyObj) => ({ ...p, accountManagerId: v ? Number(v) : null }))}
+                  onValueChange={(v) => updateForm((p: AnyObj) => ({ ...p, accountManagerId: v ? Number(v) : null }))}
                 >
                   <SelectTrigger className="h-9">
                     <SelectValue placeholder="Select Account Manager" />
@@ -2560,7 +2727,7 @@ additionalCharges: [...additionalCharges],
                   onChange={(val) => {
                     const carrier = carriers.find((c) => c.id === val?.id);
                     if (carrier) {
-                      setForm((p: AnyObj) => ({
+                      updateForm((p: AnyObj) => ({
                         ...p,
                         carrierId: carrier.id,
                         carrierCompanyName: carrier.companyName,
@@ -2620,8 +2787,13 @@ additionalCharges: [...additionalCharges],
       </div>
 
       {/* Charges drawer */}
-      <Sheet open={showCharges} onOpenChange={setShowCharges}>
-        <SheetContent side="right" className="w-[420px] sm:w-[520px]">
+      <Sheet open={showCharges} onOpenChange={handleChargesOpenChange}>
+        <SheetContent
+  side="right"
+  className="w-[420px] sm:w-[520px]"
+  onInteractOutside={(e) => e.preventDefault()}  // 🟢 FIX
+>
+
           <SheetHeader>
             <SheetTitle>
               {chargeType === "price" ? "Price Additional Services" : "Cost Additional Services"}
@@ -2651,7 +2823,7 @@ additionalCharges: [...additionalCharges],
                     type="button"
                     variant="ghost"
                     size="icon"
-                    onClick={() => setAdditionalCharges((prev) => prev.filter((_, i) => i !== index))}
+                    onClick={() => updateAdditionalCharges((prev) => prev.filter((_, i) => i !== index))}
                     aria-label="Delete charge"
                     title="Delete"
                     className="hover:bg-red-50"
@@ -2669,14 +2841,7 @@ additionalCharges: [...additionalCharges],
                   variant="ghost"
                   onClick={async () => {
                     try {
-                      setAdditionalCharges([]);
-                      if (id) await tryClearCharges(id, chargeType);
-                      setForm((prev) => ({
-                        ...prev,
-                        ...(chargeType === "price"
-                          ? { priceAdditionalCharges: "0" }
-                          : { costAdditionalCharges: "0" }),
-                      }));
+                      updateAdditionalCharges([]);
                       toast({ title: "Success", description: "All Additional Services cleared." });
                     } catch (e: any) {
                       if (e?.response?.status === 401) {
@@ -2706,7 +2871,10 @@ additionalCharges: [...additionalCharges],
               );
             })()}
 
-            <Button className="bg-gradient-to-r from-sky-600 to-violet-600 text-white" onClick={saveCharges}>
+            <Button className="bg-gradient-to-r from-sky-600 to-violet-600 text-white" onMouseDown={(e) => e.preventDefault()} 
+  onClick={async () => {
+    await saveCharges();   // runs fully
+  }}>
               Save
             </Button>
           </div>
