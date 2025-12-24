@@ -815,8 +815,6 @@ function CreateLoad() {
       
       if (!companyId) {
         console.warn("⚠️ No companyId found in localStorage");
-        // Optionally: try without companyId
-        // or show a toast to the user
       }
 
       console.log("📡 Making API request to:", `/api/loads/${theId}`);
@@ -828,11 +826,26 @@ function CreateLoad() {
       console.log("✅ API Response received:", res.data);
       
       const data = res.data;
-      console.log("testttt"); // Your test log
-      
       setLoad(data);
       
-      // ... rest of your code
+      // ✅ FIX: Map the backend data to the form
+      const mappedForm = mapLoadToForm(data);
+      console.log("📝 Mapped form data:", mappedForm);
+      
+      setForm(mappedForm);
+      setStatus(fixStatus(data.status));
+      
+      // ✅ Map additional charges
+      if (Array.isArray(data.additionalCharges)) {
+        setAdditionalCharges(data.additionalCharges);
+      }
+      
+      // ✅ Map carrier rating
+      if (data.carrier?.rating) {
+        setCarrierRating(data.carrier.rating);
+      }
+      
+      console.log("✅ Form populated successfully");
       
     } catch (err: any) {
       console.error("❌ Failed to fetch load:", err);
@@ -842,7 +855,6 @@ function CreateLoad() {
         status: err.response?.status
       });
       
-      // Show error to user
       toast({
         title: "Error loading data",
         description: err.response?.data?.message || "Failed to fetch load",
@@ -850,9 +862,22 @@ function CreateLoad() {
       });
     }
   },
-  []
+  [] // ✅ Add mapLoadToForm to dependencies if it uses external variables
 );
-
+// ✅ Add this useEffect to fetch load data when id changes
+useEffect(() => {
+  if (id) {
+    console.log("🔄 ID changed, fetching load:", id);
+    fetchLoad(id);
+  } else {
+    console.log("📝 No ID, creating new load");
+    // Reset form for new load
+    setForm({ ...INITIAL_FORM });
+    setLoad(null);
+    setAdditionalCharges([]);
+    setCarrierRating(0);
+  }
+}, [id, fetchLoad]);
   useEffect(() => {
     if (!id) {
       api.get("/loads/next-id").then((res) => setNextId(res.data)).catch((err) => console.error("Failed to fetch next load ID", err));
@@ -871,8 +896,11 @@ useEffect(() => {
 }, [id, paramId]);
 
   useEffect(() => {
+          const companyId = localStorage.getItem("companyId");
     if (!id) return;
-    api.get(`/loads/${id}/updates`)
+    api.get(`/api/loads/${id}`, {
+        params: { companyId }
+      })
       .then((res) => setUpdates(res.data))
       .catch(() => toast({ title: t("error"), description: t("error_loading") }));
   }, [id, t]);
@@ -1178,7 +1206,6 @@ additionalCharges: [...additionalCharges],
 
         if (updatedLoadId && String(updatedLoadId) !== autoSaveIdRef.current) {
           autoSaveIdRef.current = String(updatedLoadId);
-          if (!id) navigate(`/loads/${updatedLoadId}`);
         }
 
         hasUnsavedChangesRef.current = false;
