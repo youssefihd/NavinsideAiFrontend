@@ -11,6 +11,7 @@
 // INTEGRATION: Wire `handleSave` and `fetch` stubs to your Spring backend later.
 
 import React, { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
@@ -202,6 +203,9 @@ export default function PartnersClients() {
   const searchSnapshotRef = React.useRef<ClientFormSnapshot | null>(null);
   const [activeLanguageContact, setActiveLanguageContact] = useState<string | null>(null);
   const languageFieldRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
+  const [hoverShipper, setHoverShipper] = useState<string | null>(null);
+  const [hoverConsignee, setHoverConsignee] = useState<string | null>(null);
+
 
   React.useEffect(() => {
     if (!activeLanguageContact) return;
@@ -935,25 +939,58 @@ const updateContact = <K extends keyof Contact>(
                       </TableCell>
                       <TableCell>
                         <span
+                          onMouseEnter={() => setHoverShipper(row.id)}
+                          onMouseLeave={() => setHoverShipper(null)}
                           className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
-                          title={shipperMeta.company}
                         >
                           <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-                          {shipperMeta.location || shipperMeta.company}
+                          <motion.span layout className="whitespace-nowrap">
+                            <AnimatePresence initial={false} mode="popLayout">
+                              <motion.span
+                                key={hoverShipper === row.id ? "company" : "location"}
+                                initial={{ opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -4 }}
+                                transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
+                                className="inline-block"
+                              >
+                                {hoverShipper === row.id
+                                  ? shipperMeta.company ?? shipperMeta.location ?? "—"
+                                  : shipperMeta.location ?? shipperMeta.company ?? "—"}
+                              </motion.span>
+                            </AnimatePresence>
+                          </motion.span>
                         </span>
                       </TableCell>
+
                       <TableCell>
                         <span
+                          onMouseEnter={() => setHoverConsignee(row.id)}
+                          onMouseLeave={() => setHoverConsignee(null)}
                           className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
-                          title={consigneeMeta.company}
                         >
                           <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-                          {consigneeMeta.location || consigneeMeta.company}
+                          <motion.span layout className="whitespace-nowrap">
+                            <AnimatePresence initial={false} mode="popLayout">
+                              <motion.span
+                                key={hoverConsignee === row.id ? "company" : "location"}
+                                initial={{ opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -4 }}
+                                transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
+                                className="inline-block"
+                              >
+                                {hoverConsignee === row.id
+                                  ? consigneeMeta.company ?? consigneeMeta.location ?? "—"
+                                  : consigneeMeta.location ?? consigneeMeta.company ?? "—"}
+                              </motion.span>
+                            </AnimatePresence>
+                          </motion.span>
                         </span>
                       </TableCell>
                       <TableCell className="text-right font-semibold">{dollars(row.profit)}</TableCell>
                       <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-2">
                         {/* View Load */}
                         <Dialog open={viewLoadId === row.id} onOpenChange={(o) => setViewLoadId(o ? row.id : null)}>
                           <DialogTrigger asChild>

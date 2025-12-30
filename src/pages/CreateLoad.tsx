@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLayoutEffect } from "react";
 import api from "@/lib/axios";
 import axios from "axios";
 import { toast } from "@/components/ui/use-toast";
@@ -214,6 +215,7 @@ function PageHeader({
   hasPendingSearch,
   goPrev,
   goNext,
+  isPopupMode,
 }: {
   id?: string;
   nextId?: number | null;
@@ -235,6 +237,7 @@ function PageHeader({
   hasPendingSearch: boolean;
   goPrev: () => void;
   goNext: () => void;
+  isPopupMode: boolean,
 }) {
   const [openDocs, setOpenDocs] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -309,30 +312,35 @@ function PageHeader({
         </div>
 
         {/* right: Search / Add Task / Documents / Save */}
-        <div className="flex items-center gap-2 flex-nowrap">
-          {/* Search */}
-          <button
-            type="button"
-            onClick={onClickSearch}
-            disabled={searchMode && !hasPendingSearch}
-            className={`flex items-center gap-1 rounded-md border border-sky-200 px-2.5 py-1.5 text-[13px] font-medium transition-all duration-500 disabled:cursor-not-allowed disabled:opacity-70 ${
-              searchMode
-                ? "bg-gradient-to-r from-yellow-300/80 to-amber-200/70 text-amber-900 shadow-sm"
-                : "bg-white text-sky-700 hover:bg-sky-50"
-            }`}
-          >
-            <SearchIcon className="h-4 w-4" />
-            {searchMode ? "Submit" : "Search"}
-          </button>
-          {searchMode && (
-            <button
-              type="button"
-              onClick={onCancelSearch}
-              className="text-xs font-semibold text-amber-800 hover:text-amber-900"
-            >
-              Clear
-            </button>
+          {/* Search (hidden in popup mode) */}
+          {!isPopupMode && (
+            <>
+              <button
+                type="button"
+                onClick={onClickSearch}
+                disabled={searchMode && !hasPendingSearch}
+                className={`flex items-center gap-1 rounded-md border border-sky-200 px-2.5 py-1.5 text-[13px] font-medium transition-all duration-500 disabled:cursor-not-allowed disabled:opacity-70 ${
+                  searchMode
+                    ? "bg-gradient-to-r from-yellow-300/80 to-amber-200/70 text-amber-900 shadow-sm"
+                    : "bg-white text-sky-700 hover:bg-sky-50"
+                }`}
+              >
+                <SearchIcon className="h-4 w-4" />
+                {searchMode ? "Submit" : "Search"}
+              </button>
+
+              {searchMode && (
+                <button
+                  type="button"
+                  onClick={onCancelSearch}
+                  className="text-xs font-semibold text-amber-800 hover:text-amber-900"
+                >
+                  Clear
+                </button>
+              )}
+            </>
           )}
+
 
           {/* Add Task */}
           <button
@@ -416,10 +424,8 @@ function PageHeader({
           </button>
         </div>
       </div>
-    </div>
   );
 }
-
 
 /* ---------------------------------
    Collapsible update message
@@ -577,7 +583,7 @@ function CreateLoad() {
   const [searchParams] = useSearchParams();
   const isPopupMode = searchParams.get("popup") === "true";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isPopupMode) document.body.setAttribute("data-hide-chrome", "true");
     else document.body.removeAttribute("data-hide-chrome");
     return () => document.body.removeAttribute("data-hide-chrome");
@@ -1549,10 +1555,12 @@ additionalCharges: [...additionalCharges],
   searchMode={searchMode}
   onClickSearch={handleSearchClick}
   onCancelSearch={handleClearSearch}
-  hasPendingSearch={hasPendingSearch}    // 🟢 ready-to-submit flag for button state
+  hasPendingSearch={hasPendingSearch}
   goPrev={goPrev}
   goNext={goNext}
+  isPopupMode={isPopupMode}   // 🟢 THIS LINE
 />
+
 
       {/* Top row: General */}
       <SectionCard title="General" className="basis-[70%]">

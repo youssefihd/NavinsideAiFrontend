@@ -1088,9 +1088,9 @@ export default function AccountingOverview() {
         .truck-road::after {
           content:""; position:absolute; inset:0;
           background: repeating-linear-gradient(90deg, transparent 0 28px, #ffffff 28px 38px);
-          opacity: .9; animation: roadSlide .9s linear infinite;
+          opacity: .9; animation: roadSlide .15s linear infinite;
         }
-        .truck-bob { animation: suspension 1.1s ease-in-out infinite; }
+        .truck-bob { animation: suspension 0.6s ease-in-out infinite; }
 
         /* Animated gradient glow border */
         @keyframes glowMove { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
@@ -1145,8 +1145,6 @@ export default function AccountingOverview() {
             <Button variant="outline" size="sm" onClick={() => setTermsOpen(true)}>Terms</Button>
 
             <Button variant="outline" onClick={exportCsv}>Export CSV</Button>
-            <Button variant="outline" onClick={() => navigate("/accounting/clients")}>View Receivables</Button>
-            <Button variant="outline" onClick={() => navigate("/accounting/carriers")}>View Payables</Button>
           </div>
         </div>
       </div>
@@ -1237,7 +1235,8 @@ export default function AccountingOverview() {
               )}
 
               {!frameLoaded && (
-                <div className="absolute inset-0 z-10 grid place-items-center bg-white/70 backdrop-blur-[2px]">
+                // Fully opaque overlay so the iframe (and sidebar) can't "bleed through" while loading.
+                <div className="absolute inset-0 z-10 grid place-items-center bg-white">
                   <div className="flex flex-col items-center gap-3">
                     <div className="truck-bob">
                       <Truck className="h-8 w-8 text-emerald-600" aria-hidden />
@@ -1252,21 +1251,29 @@ export default function AccountingOverview() {
                   ref={iframeRef}
                   title={`Load ${selectedLoad.id}`}
                   src={`/loads/update/${selectedLoad.id}?popup=true`}
-                  className="h-full w-full border-0 bg-white"
+                  // Keep iframe invisible until our embed CSS is injected, then fade in.
+                  className={[
+                    "h-full w-full border-0 bg-white transition-opacity duration-10",
+                    frameLoaded ? "opacity-100" : "opacity-0",
+                  ].join(" ")}
                   loading="eager"
                   referrerPolicy="no-referrer"
                   onLoad={() => {
                     try {
+                      // Inject immediately on load, then reinforce a few times to catch late UI mounts.
                       injectEmbedCSS();
+                      setTimeout(injectEmbedCSS, 50);
                       setTimeout(injectEmbedCSS, 250);
                       setTimeout(injectEmbedCSS, 900);
                       setTimeout(injectEmbedCSS, 1800);
                     } finally {
+                      // Only reveal iframe AFTER we've applied the embed CSS at least once.
                       setFrameLoaded(true);
                     }
                   }}
                 />
               ) : (
+
                 <div className="flex h-full items-center justify-center p-6">
                   <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
                     <AlertCircle className="mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
