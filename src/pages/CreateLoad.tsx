@@ -464,7 +464,7 @@ const INITIAL_FORM: AnyObj = {
   trackingNumber: "",
   purchaseOrder: "",
   clientId: null,
-
+clientName:"",
   // Shipper
   shipperId: null,
   shipperCompanyName: "",
@@ -1123,114 +1123,190 @@ additionalCharges: [...additionalCharges],
     };
   };
 
-  const buildPayload = (
-    f: AnyObj,
-    opts?: {
-      id?: string | number | null;
-      charges?: AdditionalChargeDTO[];
-      carrierRating?: number;
-    }
-  ) => {
-    const totals = computeFreightTotals(f.freightItems || []);
-    const cleanedCharges = normalizeCharges(opts?.charges ?? additionalCharges);
-    const priceAdd = cleanedCharges
-      .filter((c) => c.type === "price")
-      .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-    const costAdd = cleanedCharges
-      .filter((c) => c.type === "cost")
-      .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-    const payloadId = opts?.id ?? id;
+ const buildPayload = (
+  f: AnyObj,
+  opts?: {
+    id?: string | number | null;
+    charges?: AdditionalChargeDTO[];
+    carrierRating?: number;
+  }
+) => {
+  const totals = computeFreightTotals(f.freightItems || []);
+  const cleanedCharges = normalizeCharges(opts?.charges ?? additionalCharges);
+  
+  const priceAdd = cleanedCharges
+    .filter((c) => c.type === "price")
+    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+  
+  const costAdd = cleanedCharges
+    .filter((c) => c.type === "cost")
+    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+  
+  const payloadId = opts?.id ?? id;
 
-    return {
-      ...f,
-      id: payloadId ? Number(payloadId) : undefined,
-      pickupDate: f.pickupDate instanceof Date ? f.pickupDate.toISOString() : null,
-      deliveryDate: f.deliveryDate instanceof Date ? f.deliveryDate.toISOString() : null,
-      price: Number(f.price) || 0,
-      cost: Number(f.cost) || 0,
-      additionalCharges: cleanedCharges,
-      totalPrice: (Number(f.price) || 0) + priceAdd,
-      totalCost: (Number(f.cost) || 0) + costAdd,
-      profit: (Number(f.price) || 0) + priceAdd - ((Number(f.cost) || 0) + costAdd),
-      profitPourcentage: String(f.profitPourcentage ?? "0"),
-      clientId: f.clientId ? Number(f.clientId) : null,
-      pickUpId: f.shipperId ? Number(f.shipperId) : null,
-      deliveryId: f.consigneeId ? Number(f.consigneeId) : null,
-      equipementIds: (f.equipmentIds ?? []).map((x: any) => Number(x)),
-      type: f.type,
-      dimensions: totals.dimsString,
-      weight: String(totals.totalWeightLb),
-      quantity: String(totals.totalQty),
-      carrier: { id: f.carrierId ?? null, rating: Number(opts?.carrierRating ?? carrierRating) || 0 },
-      dispatcherId: f.dispatcherId ?? null,
-      accountManagerId: f.accountManagerId ?? null,
-      status: fixStatus(f.status),
-    };
+  return {
+    // ✅ Only include ID for updates
+    ...(payloadId && { id: Number(payloadId) }),
+    
+    // Basic fields
+    status: fixStatus(f.status),
+    pickupDate: f.pickupDate instanceof Date ? f.pickupDate.toISOString() : null,
+    deliveryDate: f.deliveryDate instanceof Date ? f.deliveryDate.toISOString() : null,
+    price: Number(f.price) || 0,
+    cost: Number(f.cost) || 0,
+    type: f.type,
+    dimensions: totals.dimsString,
+    weight: String(totals.totalWeightLb),
+    quantity: String(totals.totalQty),
+    shippingHours: f.shippingHours,
+    receivingHours: f.receivingHours,
+    codType: f.codType,
+    additionalInformation: f.additionalInformation,
+    pickupNumber: f.pickupNumber,
+    dropoffNumber: f.dropoffNumber,
+    purchaseOrder: f.purchaseOrder,
+    trackingNumber: f.trackingNumber,
+    
+    // Calculated fields
+    additionalCharges: cleanedCharges,
+    totalPrice: (Number(f.price) || 0) + priceAdd,
+    totalCost: (Number(f.cost) || 0) + costAdd,
+    profit: (Number(f.price) || 0) + priceAdd - ((Number(f.cost) || 0) + costAdd),
+    profitPourcentage: String(f.profitPourcentage ?? "0"),
+    
+    // ✅ Client - send ID or full object
+    ...(f.clientId && {
+      clientId: Number(f.clientId),
+      clientCompanyName: f.clientCompanyName,
+      clientContact: f.clientContact,
+      clientEmail: f.clientEmail,
+      clientPhone: f.clientPhone,
+      clientAddress: f.clientAddress,
+    }),
+    
+    // ✅ Shipper - send ID or full object
+    ...(f.shipperId || f.shipperCompanyName) && {
+      shipperId: f.shipperId ? Number(f.shipperId) : null,
+      shipperCompanyName: f.shipperCompanyName,
+      shipperContact: f.shipperContact,
+      shipperEmail: f.shipperEmail,
+      shipperPhoneNumber: f.shipperPhoneNumber,
+      shipperAddress: f.shipperAddress,
+      shipperCity: f.shipperCity,
+      shipperPostalCode: f.shipperPostalCode,
+      shipperProvince: f.shipperProvince,
+      shipperCountry: f.shipperCountry,
+    },
+    
+    // ✅ Consignee - send ID or full object
+    ...(f.consigneeId || f.consigneeCompanyName) && {
+      consigneeId: f.consigneeId ? Number(f.consigneeId) : null,
+      consigneeCompanyName: f.consigneeCompanyName,
+      consigneeContact: f.consigneeContact,
+      consigneeEmail: f.consigneeEmail,
+      consigneePhoneNumber: f.consigneePhoneNumber,
+      consigneeAddress: f.consigneeAddress,
+      consigneeCity: f.consigneeCity,
+      consigneePostalCode: f.consigneePostalCode,
+      consigneeProvince: f.consigneeProvince,
+      consigneeCountry: f.consigneeCountry,
+    },
+    
+    // ✅ Carrier - send ID or full object
+    ...(f.carrierId || f.carrierCompanyName) && {
+      carrierId: f.carrierId ? Number(f.carrierId) : null,
+      carrierCompanyName: f.carrierCompanyName,
+      carrierEmail: f.carrierEmail,
+      carrierCompanyNumber: f.carrierCompanyNumber,
+      carrierRating: Number(opts?.carrierRating ?? carrierRating) || 0,
+    },
+    
+    // Equipment IDs
+    equipmentIds: (f.equipmentIds ?? []).map((x: any) => Number(x)),
+    
+    // Dispatcher & Account Manager
+    dispatcherId: f.dispatcherId ?? null,
+    accountManagerId: f.accountManagerId ?? null,
   };
+};
 
   const saveLoad = useCallback(
-    async (opts?: { showToast?: boolean; force?: boolean }) => {
-      if (searchMode) return false;
-      const force = opts?.force ?? false;
-      if (!force && !hasUnsavedChangesRef.current && !autoSaveTimerRef.current) {
-        return true;
+  async (opts?: { showToast?: boolean; force?: boolean }) => {
+    if (searchMode) return false;
+    
+    const force = opts?.force ?? false;
+    if (!force && !hasUnsavedChangesRef.current && !autoSaveTimerRef.current) {
+      return true;
+    }
+
+    const payload = buildPayload(latestFormRef.current, {
+      id: autoSaveIdRef.current,
+      charges: latestChargesRef.current,
+      carrierRating: latestCarrierRatingRef.current,
+    });
+
+    if (autoSaveCancelRef.current) {
+      autoSaveCancelRef.current.cancel("Superseded by newer save.");
+    }
+    
+    const source = axios.CancelToken.source();
+    autoSaveCancelRef.current = source;
+    setIsAutoSaving(true);
+    setHasPendingAutoSave(false);
+
+    try {
+      const companyId = localStorage.getItem("companyId");
+      let updatedLoadId: string | number | null = autoSaveIdRef.current;
+
+      // ✅ KEY CHANGE: Use POST for create, PATCH for update
+      if (updatedLoadId) {
+        // UPDATE - Use PATCH
+        const res = await api.patch(`/api/loads/${updatedLoadId}`, payload, {
+          params: { companyId },
+          cancelToken: source.token,
+        });
+        updatedLoadId = res.data?.id ?? updatedLoadId;
+        if (opts?.showToast) toast({ title: t("update_success") });
+      } else {
+        // CREATE - Use POST
+        const res = await api.post("/api/loads", payload, {
+          params: { companyId },
+          cancelToken: source.token,
+        });
+        updatedLoadId = res.data?.id ?? null;
+        
+        // ✅ After creating, navigate to the edit page
+      
+        if (opts?.showToast) toast({ title: t("submit_success") });
       }
 
-      const payload = buildPayload(latestFormRef.current, {
-        id: autoSaveIdRef.current,
-        charges: latestChargesRef.current,
-        carrierRating: latestCarrierRatingRef.current,
-      });
-
-      if (autoSaveCancelRef.current) {
-        autoSaveCancelRef.current.cancel("Superseded by newer save.");
+      // Update the ref with the load ID
+      if (updatedLoadId && String(updatedLoadId) !== autoSaveIdRef.current) {
+        autoSaveIdRef.current = String(updatedLoadId);
       }
-      const source = axios.CancelToken.source();
-      autoSaveCancelRef.current = source;
-      setIsAutoSaving(true);
-      setHasPendingAutoSave(false);
 
-      try {
-        const companyId = localStorage.getItem("companyId");
-        let updatedLoadId: string | number | null = autoSaveIdRef.current;
-
-        if (updatedLoadId) {
-          const res = await api.put(`/api/loads/${updatedLoadId}`, payload, {
-            params: { companyId },
-            cancelToken: source.token,
-          });
-          updatedLoadId = res.data?.id ?? updatedLoadId;
-          if (opts?.showToast) toast({ title: t("update_success") });
-        } else {
-          const res = await api.post("/api/loads", payload, {
-            params: { companyId },
-            cancelToken: source.token,
-          });
-          updatedLoadId = res.data?.id ?? null;
-          if (opts?.showToast) toast({ title: t("submit_success") });
-        }
-
-        if (updatedLoadId && String(updatedLoadId) !== autoSaveIdRef.current) {
-          autoSaveIdRef.current = String(updatedLoadId);
-        }
-
-        hasUnsavedChangesRef.current = false;
-        return true;
-      } catch (error) {
-        if (axios.isCancel(error)) return false;
-        console.error("Auto-save failed:", error);
-        if (opts?.showToast) toast({ title: t("error"), description: t("submit_fail") });
-        return false;
-      } finally {
-        if (autoSaveCancelRef.current === source) {
-          autoSaveCancelRef.current = null;
-          setIsAutoSaving(false);
-        }
+      hasUnsavedChangesRef.current = false;
+      return true;
+    } catch (error) {
+      if (axios.isCancel(error)) return false;
+      console.error("Save failed:", error);
+      if (opts?.showToast) {
+        toast({ 
+          title: t("error"), 
+          description: error.response?.data?.message || t("submit_fail"),
+          variant: "destructive"
+        });
       }
-    },
-    [buildPayload, id, navigate, searchMode, t]
-  );
-
+      return false;
+    } finally {
+      if (autoSaveCancelRef.current === source) {
+        autoSaveCancelRef.current = null;
+        setIsAutoSaving(false);
+      }
+    }
+  },
+  [buildPayload, navigate, searchMode, t]
+);
   const queueAutoSave = useCallback(
     (nextForm?: AnyObj) => {
       if (searchMode) return;
@@ -1482,7 +1558,44 @@ additionalCharges: [...additionalCharges],
       if (ok) navigate(`/loads/${sameStatusIds[idx + 1]}`);
     });
   };
+const [carrierSearchTerm, setCarrierSearchTerm] = useState("");
+const [isLoadingCarriers, setIsLoadingCarriers] = useState(false);
+useEffect(() => {
+  const companyId = localStorage.getItem("companyId");
+  if (!companyId) return;
+  
+  const fetchCarriers = async () => {
+    setIsLoadingCarriers(true);
+    try {
+      const res = await api.get(`/api/carriers/search`, {
+        params: { 
+          companyId,
+          search: carrierSearchTerm.trim() || undefined
+        }
+      });
+      setCarriers(res.data || []);
+    } catch (err) {
+      console.error("Failed to fetch carriers", err);
+      setCarriers([]);
+    } finally {
+      setIsLoadingCarriers(false);
+    }
+  };
+  
+  // Debounce search
+  const timeoutId = setTimeout(fetchCarriers, 300);
+  return () => clearTimeout(timeoutId);
+}, [carrierSearchTerm]);
 
+// Initial load
+useEffect(() => {
+  const companyId = localStorage.getItem("companyId");
+  if (!companyId) return;
+  
+  api.get(`/api/carriers`, { params: { companyId } })
+    .then((res) => setCarriers(res.data || []))
+    .catch((err) => console.error("Failed to fetch carriers", err));
+}, []);
   /* ---------------------------------
      Derived memo for react-select
   ---------------------------------- */
@@ -1585,15 +1698,31 @@ additionalCharges: [...additionalCharges],
           {/* Client */}
           <div>
             <label className="block text-xs font-medium mb-1">{t("client")}</label>
-            <AutocompleteInput
-              value={
-                clients.find((c) => c.id === form.clientId)
-                  ? { id: form.clientId, label: clients.find((c) => c.id === form.clientId)?.companyName }
-                  : null
-              }
-              onChange={(val) => updateForm((p: AnyObj) => ({ ...p, clientId: val?.id ?? null }))}
-              suggestions={clients.map((c) => ({ id: c.id, label: c.companyName }))}
-            />
+         <AutocompleteInput
+  label={t("client")}
+  suggestions={clients.map(c => ({ id: c.id, label: c.companyName }))}
+  value={
+    form.clientId
+      ? { id: form.clientId, label: clients.find(c => c.id === form.clientId)?.companyName || form.clientName }
+      : (form.clientName ? { id: null, label: form.clientName } : null)
+  }
+  onInputChange={(text) => {
+    updateForm((p: AnyObj) => ({
+      ...p,
+      clientId: null,
+      clientName: text,
+    }));
+  }}
+  onChange={(val) => {
+    const selected = clients.find(c => c.id === val?.id);
+    updateForm((p: AnyObj) => ({
+      ...p,
+      clientId: selected?.id ?? null,
+      clientName: selected?.companyName ?? (val?.label ?? p.clientName),
+    }));
+  }}
+/>
+
           </div>
 
           {/* COD Type */}
@@ -2734,90 +2863,155 @@ additionalCharges: [...additionalCharges],
           </SectionCard>
 
           {/* Carrier (contact near email + overall rating display; confirm removed) */}
-          <SectionCard
-            title="Carrier"
-            className="shrink-0"
-            cta={
-              <button
-                type="button"
-                className="text-xs text-blue-600 hover:underline"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setShowCarrierDetails(true)}
-                aria-label="View carrier details"
-              >
-                View details
-              </button>
-            }
+         {/* Carrier (contact near email + overall rating display; confirm removed) */}
+<SectionCard
+  title="Carrier"
+  className="shrink-0"
+  cta={
+    <button
+      type="button"
+      className="text-xs text-blue-600 hover:underline"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => setShowCarrierDetails(true)}
+      aria-label="View carrier details"
+    >
+      View details
+    </button>
+  }
+>
+  <div className="grid gap-4 md:grid-cols-2">
+    {/* Company Name with Smart Search */}
+    <div className="md:col-span-2">
+      <label className="block text-xs font-medium mb-1">
+        Search Carrier (Name, Email, Phone, Contact)
+      </label>
+      <AutocompleteInput
+        suggestions={carriers.map((c) => ({
+          id: c.id,
+          label: [
+            c.companyName || c.name,
+            c.email && `📧 ${c.email}`,
+            c.phone && `📞 ${c.phone}`,
+            c.dispatcher && `👤 ${c.dispatcher}`
+          ]
+            .filter(Boolean)
+            .join(' • ')
+        }))}
+        value={
+          form.carrierId && carriers.find((c) => c.id === form.carrierId)
+            ? {
+                id: form.carrierId,
+                label: carriers.find((c) => c.id === form.carrierId)?.companyName ||
+                       carriers.find((c) => c.id === form.carrierId)?.name ||
+                       ""
+              }
+            : form.carrierCompanyName
+            ? { id: null, label: form.carrierCompanyName }
+            : null
+        }
+        onInputChange={(text) => {
+          setCarrierSearchTerm(text);
+          // If user is manually typing (no selection), clear carrier ID
+          if (!carriers.find(c => 
+            c.companyName === text || 
+            c.name === text ||
+            c.email === text ||
+            c.phone === text
+          )) {
+            updateForm((p: AnyObj) => ({
+              ...p,
+              carrierId: null,
+              carrierCompanyName: text,
+            }));
+          }
+        }}
+        onChange={(val) => {
+          const carrier = carriers.find((c) => c.id === val?.id);
+          if (carrier) {
+            // User selected from dropdown - populate all fields
+            updateForm((p: AnyObj) => ({
+              ...p,
+              carrierId: carrier.id,
+              carrierCompanyName: carrier.companyName || carrier.name || "",
+              carrierDispatcher: carrier.dispatcher ?? "",
+              carrierEmail: carrier.email ?? "",
+              carrierAddress: carrier.address ?? "",
+              carrierCompanyNumber: carrier.phone ?? "",
+            }));
+            setCarrierRating(carrier.rating ?? 0);
+          } else {
+            // User cleared selection
+            updateForm((p: AnyObj) => ({
+              ...p,
+              carrierId: null,
+              carrierCompanyName: "",
+              carrierDispatcher: "",
+              carrierEmail: "",
+              carrierAddress: "",
+              carrierCompanyNumber: "",
+            }));
+            setCarrierRating(0);
+          }
+        }}
+      />
+      {isLoadingCarriers && (
+        <div className="text-xs text-gray-500 mt-1">Searching carriers...</div>
+      )}
+    </div>
+
+    {/* Company Number */}
+    <div>
+      <label className="block text-xs font-medium mb-1">Company Number</label>
+      <Input
+        name="carrierCompanyNumber"
+        value={form.carrierCompanyNumber || ""}
+        onChange={handleChange}
+        className="h-9"
+        placeholder="e.g. +1 (555) 123-4567"
+      />
+    </div>
+
+    {/* Email */}
+    <div>
+      <label className="block text-xs font-medium mb-1">Email</label>
+      <Input
+        name="carrierEmail"
+        type="email"
+        value={form.carrierEmail || ""}
+        onChange={handleChange}
+        className="h-9"
+        placeholder="e.g. carrier@example.com"
+      />
+    </div>
+
+    {/* Contact Person */}
+    <div>
+      <label className="block text-xs font-medium mb-1">Contact Person</label>
+      <Input
+        name="carrierDispatcher"
+        value={form.carrierDispatcher || ""}
+        onChange={handleChange}
+        className="h-9"
+        placeholder="e.g. John Doe"
+      />
+    </div>
+
+    {/* Overall rating (read-only) */}
+    <div className="md:col-span-2">
+      <div className="text-xs font-medium mb-1">Overall Rating</div>
+      <div aria-label="Overall rating" className="text-2xl leading-none select-none">
+        {[1, 2, 3, 4, 5].map((s) => (
+          <span
+            key={s}
+            className={s <= carrierRating ? "text-yellow-500" : "text-gray-300"}
           >
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="block text-xs font-medium mb-1">Company Name</label>
-                <AutocompleteInput
-                  suggestions={carriers.map((c) => ({ id: c.id, label: c.companyName }))}
-                  value={
-                    carriers.find((c) => c.id === form.carrierId)
-                      ? { id: form.carrierId, label: carriers.find((c) => c.id === form.carrierId)?.companyName }
-                      : null
-                  }
-                  onChange={(val) => {
-                    const carrier = carriers.find((c) => c.id === val?.id);
-                    if (carrier) {
-                      updateForm((p: AnyObj) => ({
-                        ...p,
-                        carrierId: carrier.id,
-                        carrierCompanyName: carrier.companyName,
-                        carrierDispatcher: carrier.dispatcher ?? "",
-                        carrierEmail: carrier.email ?? "",
-                        carrierAddress: carrier.address ?? "",
-                        carrierCompanyNumber: carrier.companyNumber ?? "",
-                      }));
-                      setCarrierRating(carrier.rating ?? 0);
-                    }
-                  }}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium mb-1">Company Number</label>
-                <Input
-                  name="carrierCompanyNumber"
-                  value={form.carrierCompanyNumber || ""}
-                  onChange={handleChange}
-                  className="h-9"
-                />
-              </div>
-
-              {/* Email + Contact side-by-side */}
-              <div>
-                <label className="block text-xs font-medium mb-1">Email</label>
-                <Input
-                  name="carrierEmail"
-                  value={form.carrierEmail || ""}
-                  onChange={handleChange}
-                  className="h-9"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Contact</label>
-                <Input
-                  name="carrierDispatcher"
-                  value={form.carrierDispatcher || ""}
-                  onChange={handleChange}
-                  className="h-9"
-                />
-              </div>
-
-              {/* Overall rating (read-only) */}
-              <div className="md:col-span-2">
-                <div className="text-xs font-medium mb-1">Overall Rating</div>
-                <div aria-label="Overall rating" className="text-2xl leading-none select-none">
-                  {[1,2,3,4,5].map((s) => (
-                    <span key={s} className={s <= carrierRating ? "text-yellow-500" : "text-gray-300"}>★</span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </SectionCard>
+            ★
+          </span>
+        ))}
+      </div>
+    </div>
+  </div>
+</SectionCard>
         </div>
       </div>
 
