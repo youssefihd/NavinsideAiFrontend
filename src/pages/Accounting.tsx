@@ -249,10 +249,12 @@ function normalizeAPStatus(s?: string): keyof typeof SOFT_THEME.AP {
 function StatusPill({
   ledger,
   status,
+  onToggleStatus,
   onInspect,
 }: {
   ledger: "AR" | "AP";
   status: string;
+  onToggleStatus?: () => void;
   onInspect?: (e?: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const key =
@@ -260,29 +262,42 @@ function StatusPill({
 
   const theme = (SOFT_THEME as any)[ledger][key] ?? SOFT_THEME.AR.Submitted;
 
-  const baseClasses = `relative inline-flex h-7 w-28 items-center justify-center overflow-hidden rounded-md px-3 text-xs font-semibold ring-1 ${theme.bg} ${theme.text} ${theme.ring}`;
-
-  if (!onInspect) return <span className={baseClasses}>{key}</span>;
-
   return (
-    <button
-      type="button"
-      onClick={(e) => onInspect?.(e)}
-      className={`${baseClasses} group transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2`}
-      title="View load details"
-      aria-label="View load details"
-    >
-      <span className="transition-opacity duration-150 group-hover:opacity-0">
+    <div className="relative inline-flex items-center group">
+      {/* Click pill => toggle */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onToggleStatus?.();
+        }}
+        className={`relative inline-flex h-7 w-28 items-center justify-center overflow-hidden rounded-md px-3 text-xs font-semibold ring-1 ${theme.bg} ${theme.text} ${theme.ring}`}
+        title="Click to change status"
+      >
         {key}
-      </span>
-      <Eye
-        className="pointer-events-none absolute h-4 w-4 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
-        aria-hidden="true"
-      />
-      <span className="sr-only">View load details</span>
-    </button>
+      </button>
+
+      {/* Hover => show eye */}
+      {onInspect ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onInspect(e);
+          }}
+          className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity rounded p-1 hover:bg-black/5"
+          title="View load details"
+          aria-label="View load details"
+        >
+          <Eye className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ) : null}
+    </div>
   );
 }
+
 
 /* ---------------------------------------------
    Paged table
@@ -757,6 +772,40 @@ export default function AccountingOverview() {
     },
     [termsByCompany, defaultTerms]
   );
+const updateLoadStatus = useCallback(
+  async (id: number, nextStatus: string) => {
+    const companyId = localStorage.getItem("companyId");
+    if (!companyId) return;
+
+    // optimistic update
+    setRows((prev) =>
+      prev.map((r) =>
+        r.id === id ? { ...r, arStatus: nextStatus, apStatus: nextStatus } : r
+      )
+    );
+
+    try {
+      await api.patch(
+        `/api/loads/${id}`,
+        { status: nextStatus },
+        { params: { companyId } }
+      );
+    } catch (e) {
+      console.error("Failed to update status", e);
+      // optional: refetch rows here
+    }
+  },
+  []
+);
+
+const toggleStatus = useCallback(
+  (r: AccountingRow) => {
+    const current = normalizeARStatus(r.arStatus);
+    const next = current === "Paid" ? "Overdue" : "Paid";
+    updateLoadStatus(r.id, next);
+  },
+  [updateLoadStatus]
+);
 
   const computedDueFromTerms = useCallback(
     (r: AccountingRow) => {
@@ -1005,7 +1054,7 @@ export default function AccountingOverview() {
     if (startDate) params.startDate = startDate;
     if (endDate) params.endDate = endDate;
 
-    const res = await api.get('/api/accounting/export.csv', {
+    const res = await api.get('/api/loads/accounting-export.csv', {
       params,
       responseType: "blob",
     });
@@ -1025,6 +1074,7 @@ export default function AccountingOverview() {
     a.remove();
     URL.revokeObjectURL(url);
   };
+
 
   // Open modal / inspect load
   const handleInspectLoad = useCallback(
@@ -1073,20 +1123,21 @@ export default function AccountingOverview() {
       header: "Total",
       cell: (arg: any) => CAD.format(asRow(arg).total ?? 0),
     },
-    {
-      accessorKey: "arStatus",
-      header: "Status",
-      cell: (arg: any) => {
-        const r = asRow(arg);
-        return (
-          <StatusPill
-            ledger="AR"
-            status={r.arStatus || "Submitted"}
-            onInspect={(e) => handleInspectLoad(r, e)}
-          />
-        );
-      },
-    },
+   {
+  accessorKey: "arStatus",
+  header: "Status",
+  cell: (arg: any) => {
+    const r = asRow(arg);
+    return (
+      <StatusPill
+        ledger="AR"
+        status={r.arStatus || "Submitted"}
+        onToggleStatus={() => toggleStatus(r)}
+        onInspect={(e) => handleInspectLoad(r, e)} // eye click opens details
+      />
+    );
+  },
+},
   ];
 
   const columnsAP: SimpleCol[] = [
