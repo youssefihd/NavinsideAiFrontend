@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
-import { InputText } from "primereact/inputtext";
 
 export default function AutocompleteInput({
   label,
@@ -12,54 +11,59 @@ export default function AutocompleteInput({
   placeholder = "",
 }) {
   const [inputText, setInputText] = useState(value?.label || "");
-  const [hasSelected, setHasSelected] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
+  // keep input in sync with parent selected value
   useEffect(() => {
-    if (hasSelected) {
-      setHasSelected(false);
-    } else {
-      setInputText(value?.label || "");
-    }
-  }, [value]);
+    setInputText(value?.label || "");
+  }, [value?.id, value?.label]); // ✅ stable deps
 
   const handleInputChange = (e) => {
     const inputValue = e.target.value;
     setInputText(inputValue);
+
+    if (!inputValue.trim()) {
+      setShowSuggestions(false);
+      onInputChange?.("");
+      return;
+    }
+
     setShowSuggestions(true);
-    onInputChange?.(inputValue); // Send raw text to parent
+    onInputChange?.(inputValue);
   };
 
   const handleSelectSuggestion = (suggestion) => {
     setInputText(suggestion.label);
-    setHasSelected(true);
     setShowSuggestions(false);
-    onChange(suggestion);
+    onChange?.(suggestion);
   };
 
- const filteredSuggestions = suggestions.filter(s =>
-  (s.label ?? "").toLowerCase().includes((inputText ?? "").toLowerCase())
-);
-
   const allowCreate =
-    onCreate &&
-    inputText &&
-    !filteredSuggestions.some(
-      (s) => s.label.toLowerCase() === inputText.toLowerCase()
-    );
+    !!onCreate &&
+    !!inputText.trim() &&
+    !suggestions.some((s) => (s.label || "").toLowerCase() === inputText.toLowerCase());
 
   return (
     <div className="relative">
       <label className="block text-sm font-medium mb-1">{label}</label>
+
       <Input
         type="text"
         value={inputText}
         onChange={handleInputChange}
         placeholder={placeholder}
+        onFocus={() => {
+          if (inputText.trim()) setShowSuggestions(true);
+        }}
+        onBlur={() => {
+          // small delay so click selection works
+          setTimeout(() => setShowSuggestions(false), 120);
+        }}
       />
-      {showSuggestions && inputText && (
+
+      {showSuggestions && inputText.trim() && (
         <ul className="absolute z-10 bg-white border w-full mt-1 rounded max-h-40 overflow-y-auto shadow">
-          {filteredSuggestions.map((s) => (
+          {suggestions.map((s) => (
             <li
               key={s.id}
               onMouseDown={() => handleSelectSuggestion(s)}
@@ -68,10 +72,11 @@ export default function AutocompleteInput({
               {s.label}
             </li>
           ))}
+
           {allowCreate && (
             <li
               onMouseDown={() => {
-                onCreate(inputText);
+                onCreate?.(inputText);
                 setShowSuggestions(false);
               }}
               className="px-3 py-2 hover:bg-blue-100 cursor-pointer font-semibold text-blue-700"

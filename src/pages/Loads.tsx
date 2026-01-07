@@ -663,7 +663,7 @@ export default function Loads() {
         ) : (
           <GridTable
             rows={filteredLoads}
-            onView={(r) => navigate(`/loads/view/${r.id}`)}
+            onView={(r) => navigate(`/loads/update/${r.id}`)}
             onDuplicate={handleDuplicate}
           />
         )}
