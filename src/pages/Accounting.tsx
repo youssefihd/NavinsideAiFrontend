@@ -246,6 +246,28 @@ function normalizeAPStatus(s?: string): keyof typeof SOFT_THEME.AP {
   return "Submitted";
 }
 
+function ensureStatusMarqueeCSS() {
+  if (typeof document === "undefined") return;
+  if (document.getElementById("status-pill-marquee-css")) return;
+
+  const style = document.createElement("style");
+  style.id = "status-pill-marquee-css";
+  style.textContent = `
+    @keyframes statusMarqueeLTR {
+      0%   { transform: translateX(-120%); }
+      100% { transform: translateX(120%); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .status-marquee {
+        animation: none !important;
+        transform: none !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 function StatusPill({
   ledger,
   status,
@@ -257,10 +279,16 @@ function StatusPill({
   onToggleStatus?: () => void;
   onInspect?: (e?: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
+  useEffect(() => {
+    ensureStatusMarqueeCSS();
+  }, []);
+
   const key =
     ledger === "AR" ? normalizeARStatus(status) : normalizeAPStatus(status);
 
   const theme = (SOFT_THEME as any)[ledger][key] ?? SOFT_THEME.AR.Submitted;
+
+  const shouldMarquee = String(key).length > 12;
 
   return (
     <div className="relative inline-flex items-center group">
@@ -275,10 +303,24 @@ function StatusPill({
         className={`relative inline-flex h-7 w-28 items-center justify-center overflow-hidden rounded-md px-3 text-xs font-semibold ring-1 ${theme.bg} ${theme.text} ${theme.ring}`}
         title="Click to change status"
       >
-        {key}
+        {!shouldMarquee ? (
+          <span className="truncate">{key}</span>
+        ) : (
+          <span className="relative block w-full overflow-hidden whitespace-nowrap">
+            <span
+              className="status-marquee inline-block"
+              style={{
+                animation: "statusMarqueeLTR 3.2s linear infinite",
+                willChange: "transform",
+              }}
+            >
+              {key}
+            </span>
+          </span>
+        )}
       </button>
 
-      {/* Hover => show eye */}
+      {/* Hover => show eye (your onInspect already opens new tab) */}
       {onInspect ? (
         <button
           type="button"
@@ -288,8 +330,8 @@ function StatusPill({
             onInspect(e);
           }}
           className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity rounded p-1 hover:bg-black/5"
-          title="View load details"
-          aria-label="View load details"
+          title="Open in new tab"
+          aria-label="Open in new tab"
         >
           <Eye className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -297,6 +339,7 @@ function StatusPill({
     </div>
   );
 }
+
 
 
 /* ---------------------------------------------
@@ -1133,7 +1176,11 @@ const toggleStatus = useCallback(
         ledger="AR"
         status={r.arStatus || "Submitted"}
         onToggleStatus={() => toggleStatus(r)}
-        onInspect={(e) => handleInspectLoad(r, e)} // eye click opens details
+        onInspect={(e) => {
+  e?.preventDefault();
+  e?.stopPropagation();
+  window.open(`/loads/update/${r.id}`, "_blank", "noopener,noreferrer");
+}}
       />
     );
   },
@@ -1162,7 +1209,11 @@ const toggleStatus = useCallback(
           <StatusPill
             ledger="AP"
             status={r.apStatus || "Submitted"}
-            onInspect={(e) => handleInspectLoad(r, e)}
+            onInspect={(e) => {
+  e?.preventDefault();
+  e?.stopPropagation();
+  window.open(`/loads/update/${r.id}`, "_blank", "noopener,noreferrer");
+}}
           />
         );
       },

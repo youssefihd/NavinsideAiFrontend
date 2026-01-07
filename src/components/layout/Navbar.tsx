@@ -1,4 +1,12 @@
-import React, { useEffect, useRef, useState } from "react";
+// src/components/layout/Navbar.tsx (or wherever yours lives)
+// UPDATED:
+// - Country is Select (Canada/USA only)
+// - Province/State becomes dependent Select (changes based on country)
+// - Province resets when country changes
+// - Keeps your exact layout + click-outside behavior + avatar upload UX
+// - No extra deps
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
@@ -9,11 +17,14 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { CalendarIcon } from "lucide-react";
 import { format, isAfter } from "date-fns";
 import api from "@/lib/axios";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface NavbarProps {
   username?: string;
   email?: string;
 }
+
+type CountryCode = "CANADA" | "USA" | "";
 
 interface UserProfile {
   username: string;
@@ -25,15 +36,85 @@ interface UserProfile {
   dateOfBirth?: string;
   address1?: string;
   city?: string;
-  province?: string;
+  province?: string; // province/state code
   postalCode?: string;
-  country?: string;
+  country?: CountryCode;
 }
 
-export function Navbar({
-  username = "",
-  email = "",
-}: NavbarProps) {
+/* -----------------------------
+   Dependent options
+------------------------------ */
+const CANADA_PROVINCES: Array<{ value: string; label: string }> = [
+  { value: "AB", label: "Alberta" },
+  { value: "BC", label: "British Columbia" },
+  { value: "MB", label: "Manitoba" },
+  { value: "NB", label: "New Brunswick" },
+  { value: "NL", label: "Newfoundland and Labrador" },
+  { value: "NS", label: "Nova Scotia" },
+  { value: "NT", label: "Northwest Territories" },
+  { value: "NU", label: "Nunavut" },
+  { value: "ON", label: "Ontario" },
+  { value: "PE", label: "Prince Edward Island" },
+  { value: "QC", label: "Quebec" },
+  { value: "SK", label: "Saskatchewan" },
+  { value: "YT", label: "Yukon" },
+];
+
+const USA_STATES: Array<{ value: string; label: string }> = [
+  { value: "AL", label: "Alabama" },
+  { value: "AK", label: "Alaska" },
+  { value: "AZ", label: "Arizona" },
+  { value: "AR", label: "Arkansas" },
+  { value: "CA", label: "California" },
+  { value: "CO", label: "Colorado" },
+  { value: "CT", label: "Connecticut" },
+  { value: "DE", label: "Delaware" },
+  { value: "DC", label: "District of Columbia" },
+  { value: "FL", label: "Florida" },
+  { value: "GA", label: "Georgia" },
+  { value: "HI", label: "Hawaii" },
+  { value: "ID", label: "Idaho" },
+  { value: "IL", label: "Illinois" },
+  { value: "IN", label: "Indiana" },
+  { value: "IA", label: "Iowa" },
+  { value: "KS", label: "Kansas" },
+  { value: "KY", label: "Kentucky" },
+  { value: "LA", label: "Louisiana" },
+  { value: "ME", label: "Maine" },
+  { value: "MD", label: "Maryland" },
+  { value: "MA", label: "Massachusetts" },
+  { value: "MI", label: "Michigan" },
+  { value: "MN", label: "Minnesota" },
+  { value: "MS", label: "Mississippi" },
+  { value: "MO", label: "Missouri" },
+  { value: "MT", label: "Montana" },
+  { value: "NE", label: "Nebraska" },
+  { value: "NV", label: "Nevada" },
+  { value: "NH", label: "New Hampshire" },
+  { value: "NJ", label: "New Jersey" },
+  { value: "NM", label: "New Mexico" },
+  { value: "NY", label: "New York" },
+  { value: "NC", label: "North Carolina" },
+  { value: "ND", label: "North Dakota" },
+  { value: "OH", label: "Ohio" },
+  { value: "OK", label: "Oklahoma" },
+  { value: "OR", label: "Oregon" },
+  { value: "PA", label: "Pennsylvania" },
+  { value: "RI", label: "Rhode Island" },
+  { value: "SC", label: "South Carolina" },
+  { value: "SD", label: "South Dakota" },
+  { value: "TN", label: "Tennessee" },
+  { value: "TX", label: "Texas" },
+  { value: "UT", label: "Utah" },
+  { value: "VT", label: "Vermont" },
+  { value: "VA", label: "Virginia" },
+  { value: "WA", label: "Washington" },
+  { value: "WV", label: "West Virginia" },
+  { value: "WI", label: "Wisconsin" },
+  { value: "WY", label: "Wyoming" },
+];
+
+export function Navbar({ username = "", email = "" }: NavbarProps) {
   const [user, setUser] = useState<UserProfile>({ username, email });
   const [form, setForm] = useState<UserProfile>({ username, email });
   const [open, setOpen] = useState(false);
@@ -58,30 +139,47 @@ export function Navbar({
     .toUpperCase();
 
   // Click-outside to close
-useEffect(() => {
-  if (!open) return;
-  const onDocClick = (e: MouseEvent) => {
-    const target = e.target as HTMLElement;
-    if (!panelRef.current) return;
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!panelRef.current) return;
 
-    // if the click is inside the main popup OR inside any floating UI (calendar, popover), do nothing
-    const clickedInsidePanel = panelRef.current.contains(target);
-    const clickedCalendar = target.closest(".rdp"); // DayPicker calendar root
-    const clickedPopover = target.closest("[role='dialog'],[data-radix-popper-content-wrapper]");
+      const clickedInsidePanel = panelRef.current.contains(target);
+      const clickedCalendar = target.closest(".rdp");
+      const clickedPopover = target.closest("[role='dialog'],[data-radix-popper-content-wrapper]");
 
-    if (!clickedInsidePanel && !clickedCalendar && !clickedPopover) {
-      setOpen(false);
-    }
-  };
-  document.addEventListener("mousedown", onDocClick);
-  return () => document.removeEventListener("mousedown", onDocClick);
-}, [open]);
+      if (!clickedInsidePanel && !clickedCalendar && !clickedPopover) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [open]);
 
   const handleChange =
     (key: keyof UserProfile) =>
     (e: React.ChangeEvent<HTMLInputElement>) => {
       setForm((prev) => ({ ...prev, [key]: e.target.value }));
     };
+
+  const regionOptions = useMemo(() => {
+    if (form.country === "CANADA") return CANADA_PROVINCES;
+    if (form.country === "USA") return USA_STATES;
+    return [];
+  }, [form.country]);
+
+  const onCountryChange = (v: CountryCode) => {
+    setForm((prev) => ({
+      ...prev,
+      country: v,
+      province: "", // reset dependent field ✅
+    }));
+  };
+
+  const onProvinceChange = (v: string) => {
+    setForm((prev) => ({ ...prev, province: v }));
+  };
 
   const handleSave = async () => {
     try {
@@ -146,28 +244,22 @@ useEffect(() => {
       {/* Centered card popup (no dim overlay) */}
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
-          {/* stacking context, click-outside handled via document listener */}
           <div className="absolute inset-0" />
 
-<div
-  ref={panelRef}
-  onDragOver={(e) => e.preventDefault()}
-  onDrop={handleDrop}
-  className={[
-    "relative pointer-events-auto transition-all duration-300 ease-out",
-    // Wider & shorter card
-    "w-[min(880px,92vw)] max-h-[62vh] overflow-auto",
-    // Solid Overview-style card with adjustable opacity
-    "rounded-2xl border border-sky-100 bg-gradient-to-br from-white via-sky-50 to-violet-50",
-    // Use this variable to control overall transparency (0–100)
-    "bg-opacity-[var(--popup-opacity,100)]",
-    // Spacing & hover-lift
-    "p-5 sm:p-6 hover:shadow-lg hover:-translate-y-0.5",
-    // Appear animation
-    "opacity-100 scale-100",
-    "shadow-sm",
-  ].join(" ")}
-  style={{ "--popup-opacity": "100" }} // 👈 control transparency here (e.g., 100 = solid, 80 = 20% transparent)
+          <div
+            ref={panelRef}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={handleDrop}
+            className={[
+              "relative pointer-events-auto transition-all duration-300 ease-out",
+              "w-[min(880px,92vw)] max-h-[62vh] overflow-auto",
+              "rounded-2xl border border-sky-100 bg-gradient-to-br from-white via-sky-50 to-violet-50",
+              "bg-opacity-[var(--popup-opacity,100)]",
+              "p-5 sm:p-6 hover:shadow-lg hover:-translate-y-0.5",
+              "opacity-100 scale-100",
+              "shadow-sm",
+            ].join(" ")}
+            style={{ ["--popup-opacity" as any]: "100" }}
           >
             {/* Close */}
             <button
@@ -200,6 +292,7 @@ useEffect(() => {
                   <Upload className="h-5 w-5" />
                 </div>
               </div>
+
               <input
                 id="fileInput"
                 type="file"
@@ -207,6 +300,7 @@ useEffect(() => {
                 className="hidden"
                 onChange={(e) => e.target.files?.[0] && handleImageUpload(e.target.files[0])}
               />
+
               <div className="min-w-0">
                 <div className="text-lg font-semibold truncate">
                   {(form.firstName || "") + " " + (form.lastName || "")}
@@ -217,7 +311,7 @@ useEffect(() => {
               </div>
             </div>
 
-            {/* Form: wider/shorter uses 2 columns */}
+            {/* Form */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label>First Name</Label>
@@ -270,42 +364,37 @@ useEffect(() => {
                 />
               </div>
 
-<div className="space-y-1.5">
-  <Label>Date of Birth</Label>
-  <Popover>
-    <PopoverTrigger asChild>
-      <Button
-        variant="outline"
-        className={`
-          w-full justify-start text-left font-normal
-          ${!form.dateOfBirth ? "text-gray-400" : ""}
-        `}
-      >
-        <CalendarIcon className="mr-2 h-4 w-4 opacity-70" />
-        {form.dateOfBirth
-          ? format(new Date(form.dateOfBirth), "PPP")
-          : "Select date"}
-      </Button>
-    </PopoverTrigger>
-    <PopoverContent className="w-auto p-0" align="start">
-      <Calendar
-        mode="single"
-        selected={form.dateOfBirth ? new Date(form.dateOfBirth) : undefined}
-        onSelect={(date) => {
-          if (date && !isAfter(date, new Date())) {
-            setForm((prev) => ({
-              ...prev,
-              dateOfBirth: date.toISOString(),
-            }));
-          }
-        }}
-        disabled={(date) => isAfter(date, new Date())} // ❌ disables future dates
-        className="[&_.rdp-day:hover]:bg-sky-100 [&_.rdp-day_selected]:bg-sky-500 [&_.rdp-day_selected]:text-white [&_.rdp-day_today]:ring-1 [&_.rdp-day_today]:ring-sky-400"
-        initialFocus
-      />
-    </PopoverContent>
-  </Popover>
-</div>
+              <div className="space-y-1.5">
+                <Label>Date of Birth</Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={`w-full justify-start text-left font-normal ${!form.dateOfBirth ? "text-gray-400" : ""}`}
+                    >
+                      <CalendarIcon className="mr-2 h-4 w-4 opacity-70" />
+                      {form.dateOfBirth ? format(new Date(form.dateOfBirth), "PPP") : "Select date"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={form.dateOfBirth ? new Date(form.dateOfBirth) : undefined}
+                      onSelect={(date) => {
+                        if (date && !isAfter(date, new Date())) {
+                          setForm((prev) => ({
+                            ...prev,
+                            dateOfBirth: date.toISOString(),
+                          }));
+                        }
+                      }}
+                      disabled={(date) => isAfter(date, new Date())}
+                      className="[&_.rdp-day:hover]:bg-sky-100 [&_.rdp-day_selected]:bg-sky-500 [&_.rdp-day_selected]:text-white [&_.rdp-day_today]:ring-1 [&_.rdp-day_today]:ring-sky-400"
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
 
               <div className="space-y-1.5 md:col-span-2">
                 <Label>Address 1</Label>
@@ -327,14 +416,39 @@ useEffect(() => {
                 />
               </div>
 
+              {/* ✅ Country Select */}
               <div className="space-y-1.5">
-                <Label>Province</Label>
-                <Input
-                  placeholder="Eg: Quebec"
+                <Label>Country</Label>
+                <Select value={(form.country || "") as CountryCode} onValueChange={onCountryChange}>
+                  <SelectTrigger className="bg-white/80">
+                    <SelectValue placeholder="Select country" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CANADA">Canada</SelectItem>
+                    <SelectItem value="USA">USA</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* ✅ Province/State dependent Select */}
+              <div className="space-y-1.5">
+                <Label>{form.country === "USA" ? "State" : "Province"}</Label>
+                <Select
                   value={form.province || ""}
-                  onChange={handleChange("province")}
-                  className="placeholder:text-gray-400"
-                />
+                  onValueChange={onProvinceChange}
+                  disabled={!form.country}
+                >
+                  <SelectTrigger className="bg-white/80">
+                    <SelectValue placeholder={!form.country ? "Pick country first" : "Select"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {regionOptions.map((r) => (
+                      <SelectItem key={r.value} value={r.value}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -343,16 +457,6 @@ useEffect(() => {
                   placeholder="Eg: H3Z 2Y7"
                   value={form.postalCode || ""}
                   onChange={handleChange("postalCode")}
-                  className="placeholder:text-gray-400"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Country</Label>
-                <Input
-                  placeholder="Eg: Canada"
-                  value={form.country || ""}
-                  onChange={handleChange("country")}
                   className="placeholder:text-gray-400"
                 />
               </div>

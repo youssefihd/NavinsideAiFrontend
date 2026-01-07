@@ -1343,242 +1343,196 @@
                 </CardContent>
               </Card>
 
-              {/* History Table (kept same) */}
-              <Card className="relative border-sky-100/60 bg-white/90 backdrop-blur">
-                <CardHeader>
-                  <CardTitle className="text-lg font-semibold">Load History</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="rounded-xl border bg-white/80 overflow-hidden">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Load ID</TableHead>
-                          <TableHead>Shipper</TableHead>
-                          <TableHead>Consignee</TableHead>
-                          <TableHead className="text-right">Profit</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {mockLoads.map((row) => {
-                          const embedId = row.id.replace(/[^0-9]/g, "") || row.id;
-                          const shipperMeta = splitCompanyLocation(row.shipper);
-                          const consigneeMeta = splitCompanyLocation(row.consignee);
-                          return (
-                            <TableRow key={row.id}>
-                              <TableCell className="font-medium">
-                                <div className="flex items-center gap-2">
-                                  <Badge variant="outline">{row.id}</Badge>
-                                  <span className="text-xs text-gray-500">
-                                    {new Date(row.dateISO).toLocaleDateString()}
-                                  </span>
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <span
-                                  onMouseEnter={() => setHoverShipper(row.id)}
-                                  onMouseLeave={() => setHoverShipper(null)}
-                                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
-                                >
-                                  <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-                                  <motion.span layout className="whitespace-nowrap">
-                                    <AnimatePresence initial={false} mode="popLayout">
-                                      <motion.span
-                                        key={hoverShipper === row.id ? "company" : "location"}
-                                        initial={{ opacity: 0, y: 4 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        exit={{ opacity: 0, y: -4 }}
-                                        transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
-                                        className="inline-block"
-                                      >
-                                        {hoverShipper === row.id
-                                          ? shipperMeta.company ?? shipperMeta.location ?? "—"
-                                          : shipperMeta.location ?? shipperMeta.company ?? "—"}
-                                      </motion.span>
-                                    </AnimatePresence>
-                                  </motion.span>
-                                </span>
-                              </TableCell>
-
-                              <TableCell>
-                                <span
-                                  onMouseEnter={() => setHoverConsignee(row.id)}
-                                  onMouseLeave={() => setHoverConsignee(null)}
-                                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
-                                >
-                                  <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-                                  <motion.span layout className="whitespace-nowrap">
-                                    <AnimatePresence initial={false} mode="popLayout">
-                                      <motion.span
-                                        key={hoverConsignee === row.id ? "company" : "location"}
-                                        initial={{ opacity: 0, y: 4 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        exit={{ opacity: 0, y: -4 }}
-                                        transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
-                                        className="inline-block"
-                                      >
-                                        {hoverConsignee === row.id
-                                          ? consigneeMeta.company ?? consigneeMeta.location ?? "—"
-                                          : consigneeMeta.location ?? consigneeMeta.company ?? "—"}
-                                      </motion.span>
-                                    </AnimatePresence>
-                                  </motion.span>
-                                </span>
-                              </TableCell>
-
-                              <TableCell className="text-right font-semibold">{dollars(row.profit)}</TableCell>
-
-                              <TableCell className="text-right">
-                                <div className="flex items-center justify-end gap-2">
-                                  <Dialog
-                                    open={viewLoadId === row.id}
-                                    onOpenChange={(open) => {
-                                      if (open) {
-                                        setLoadFrameLoaded(false);
-                                        setViewLoadId(row.id);
-                                        return;
-                                      }
-                                      setLoadFrameLoaded(false);
-                                      setViewLoadId(null);
-                                      const toFocus = lastFocusedRef.current;
-                                      lastFocusedRef.current = null;
-                                      setTimeout(() => toFocus?.focus(), 0);
-                                    }}
-                                  >
-                                    <DialogTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        className="gap-2 hover:bg-sky-50"
-                                        onClick={(evt) => {
-                                          if (evt.currentTarget instanceof HTMLElement) {
-                                            lastFocusedRef.current = evt.currentTarget;
-                                          }
-                                          setLoadFrameLoaded(false);
-                                        }}
-                                      >
-                                        <Eye className="h-4 w-4" />
-                                        View
-                                      </Button>
-                                    </DialogTrigger>
-
-                                    <DialogContent className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[95vw] max-w-[1400px] border-0 bg-transparent p-0 shadow-none outline-none">
-                                      <motion.div
-                                        initial={{ opacity: 0, y: 24, scale: 0.985 }}
-                                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                                        exit={{ opacity: 0, y: 12, scale: 0.99 }}
-                                        transition={{ duration: 0.2, ease: [0.22, 0.61, 0.36, 1] }}
-                                        className="flex h-[86vh] flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_24px_54px_-20px_rgba(15,23,42,0.40)] will-change-transform"
-                                      >
-                                        <DialogHeader className="flex flex-row items-start justify-between gap-3 border-b border-slate-200/60 px-6 py-4">
-                                          <DialogTitle ref={dialogTitleRef} tabIndex={-1} className="sr-only">
-                                            Load details
-                                          </DialogTitle>
-                                          <DialogDescription className="sr-only">
-                                            Embedded preview of the selected load.
-                                          </DialogDescription>
-
-                                          {viewLoadId === row.id ? (
-                                            <Button
-                                              type="button"
-                                              variant="outline"
-                                              size="sm"
-                                              className="shrink-0"
-                                              onClick={() =>
-                                                window.open(`/loads/update/${embedId}`, "_blank", "noopener,noreferrer")
-                                              }
-                                            >
-                                              Open in new tab
-                                            </Button>
-                                          ) : (
-                                            <div aria-hidden className="h-9" />
-                                          )}
-                                        </DialogHeader>
-
-                                        <div className="relative flex-1 bg-slate-50/40">
-                                          {!loadFrameLoaded && (
-                                            // Fully opaque overlay so the iframe (and sidebar) can't "bleed through" while loading.
-                                            <div className="absolute inset-0 z-10 grid place-items-center bg-white">
-                                              <div className="flex flex-col items-center gap-3">
-                                                <div className="truck-bob">
-                                                  <Truck className="h-8 w-8 text-emerald-600" aria-hidden />
-                                                </div>
-                                                <div className="truck-road" />
-                                              </div>
-                                            </div>
-                                          )}
-
-                                          {viewLoadId === row.id ? (
-                                            <iframe
-                                              ref={loadFrameRef}
-                                              title={`Load ${row.id}`}
-                                              src={`/loads/update/${embedId}?popup=true`}
-                                              className={[
-                                                "h-full w-full border-0 bg-white transition-opacity duration-10",
-                                                loadFrameLoaded ? "opacity-100" : "opacity-0",
-                                              ].join(" ")}
-                                              loading="eager"
-                                              referrerPolicy="no-referrer"
-                                              onLoad={() => {
-                                                try {
-                                                  // Inject immediately on load, then reinforce a few times to catch late UI mounts.
-                                                  injectLoadEmbedCSS();
-                                                  setTimeout(injectLoadEmbedCSS, 50);
-                                                  setTimeout(injectLoadEmbedCSS, 250);
-                                                  setTimeout(injectLoadEmbedCSS, 900);
-                                                  setTimeout(injectLoadEmbedCSS, 1800);
-                                                } finally {
-                                                  // Only reveal iframe AFTER we've applied the embed CSS at least once.
-                                                  setLoadFrameLoaded(true);
-                                                }
-                                              }}
-                                            />
-                                          ) : (
-                                            <div className="flex h-full items-center justify-center p-6">
-                                              <div className="text-sm text-slate-500">Select a load to preview.</div>
-                                            </div>
-                                          )}
-                                        </div>
-                                      </motion.div>
-                                    </DialogContent>
-                                  </Dialog>
-
-                                  <Dialog
-                                    open={docsLoadId === row.id}
-                                    onOpenChange={(o) => setDocsLoadId(o ? row.id : null)}
-                                  >
-                                    <DialogTrigger asChild>
-                                      <Button variant="ghost" className="gap-2 hover:bg-violet-50">
-                                        <FileText className="h-4 w-4" />
-                                        Docs
-                                      </Button>
-                                    </DialogTrigger>
-                                    <DialogContent className="max-w-lg">
-                                      <DialogHeader>
-                                        <DialogTitle>Documents — {row.id}</DialogTitle>
-                                        <DialogDescription>Invoice, POD, BOL, Confirmation</DialogDescription>
-                                      </DialogHeader>
-                                      <div className="grid grid-cols-2 gap-3">
-                                        {mockDocs.map((d) => (
-                                          <Button key={d} variant="outline" className="justify-start">
-                                            <FileText className="h-4 w-4 mr-2" />
-                                            {d}
-                                          </Button>
-                                        ))}
-                                      </div>
-                                    </DialogContent>
-                                  </Dialog>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </>
-        );
-      }
+         {/* History Table */}
+         <Card className="relative border-sky-100/60 bg-white/90 backdrop-blur">
+           <CardHeader>
+             <CardTitle className="text-lg font-semibold">Load History</CardTitle>
+           </CardHeader>
+           <CardContent>
+             <div className="rounded-xl border bg-white/80 overflow-hidden">
+               <Table>
+                 <TableHeader>
+                   <TableRow>
+                     <TableHead>Load ID</TableHead>
+                     <TableHead>Shipper</TableHead>
+                     <TableHead>Consignee</TableHead>
+                     <TableHead className="text-right">Profit</TableHead>
+                     <TableHead className="text-right">Actions</TableHead>
+                   </TableRow>
+                 </TableHeader>
+                 <TableBody>
+                   {mockLoads.map((row) => {
+                     const embedId =
+                       row.id.replace(/[^0-9]/g, "") || row.id;
+                     const shipperMeta = splitCompanyLocation(row.shipper);
+                     const consigneeMeta = splitCompanyLocation(row.consignee);
+                     return (
+                       <TableRow key={row.id}>
+                         <TableCell className="font-medium">
+                           <div className="flex items-center gap-2">
+                             <Badge variant="outline">{row.id}</Badge>
+                             <span className="text-xs text-gray-500">
+                               {new Date(row.dateISO).toLocaleDateString()}
+                             </span>
+                           </div>
+                         </TableCell>
+                         <TableCell>
+                           <span
+                             onMouseEnter={() => setHoverShipper(row.id)}
+                             onMouseLeave={() => setHoverShipper(null)}
+                             className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+                           >
+                             <MapPin
+                               className="h-3 w-3 text-sky-500"
+                               aria-hidden="true"
+                             />
+                             <motion.span layout className="whitespace-nowrap">
+                               <AnimatePresence
+                                 initial={false}
+                                 mode="popLayout"
+                               >
+                                 <motion.span
+                                   key={
+                                     hoverShipper === row.id
+                                       ? "company"
+                                       : "location"
+                                   }
+                                   initial={{ opacity: 0, y: 4 }}
+                                   animate={{ opacity: 1, y: 0 }}
+                                   exit={{ opacity: 0, y: -4 }}
+                                   transition={{
+                                     duration: 0.28,
+                                     ease: [0.22, 0.61, 0.36, 1],
+                                   }}
+                                   className="inline-block"
+                                 >
+                                   {hoverShipper === row.id
+                                     ? shipperMeta.company ??
+                                       shipperMeta.location ??
+                                       "—"
+                                     : shipperMeta.location ??
+                                       shipperMeta.company ??
+                                       "—"}
+                                 </motion.span>
+                               </AnimatePresence>
+                             </motion.span>
+                           </span>
+                         </TableCell>
+ 
+                         <TableCell>
+                           <span
+                             onMouseEnter={() => setHoverConsignee(row.id)}
+                             onMouseLeave={() => setHoverConsignee(null)}
+                             className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+                           >
+                             <MapPin
+                               className="h-3 w-3 text-sky-500"
+                               aria-hidden="true"
+                             />
+                             <motion.span layout className="whitespace-nowrap">
+                               <AnimatePresence
+                                 initial={false}
+                                 mode="popLayout"
+                               >
+                                 <motion.span
+                                   key={
+                                     hoverConsignee === row.id
+                                       ? "company"
+                                       : "location"
+                                   }
+                                   initial={{ opacity: 0, y: 4 }}
+                                   animate={{ opacity: 1, y: 0 }}
+                                   exit={{ opacity: 0, y: -4 }}
+                                   transition={{
+                                     duration: 0.28,
+                                     ease: [0.22, 0.61, 0.36, 1],
+                                   }}
+                                   className="inline-block"
+                                 >
+                                   {hoverConsignee === row.id
+                                     ? consigneeMeta.company ??
+                                       consigneeMeta.location ??
+                                       "—"
+                                     : consigneeMeta.location ??
+                                       consigneeMeta.company ??
+                                       "—"}
+                                 </motion.span>
+                               </AnimatePresence>
+                             </motion.span>
+                           </span>
+                         </TableCell>
+                         <TableCell className="text-right font-semibold">
+                           {dollars(row.profit)}
+                         </TableCell>
+                         <TableCell className="text-right">
+                           <div className="flex items-center justify-end gap-2">
+                             {/* View button: open load in new tab instead of embedded modal */}
+                             <Button
+                               variant="ghost"
+                               className="gap-2 hover:bg-sky-50"
+                               onClick={() =>
+                                 window.open(
+                                   `/loads/update/${embedId}`,
+                                   "_blank",
+                                   "noopener,noreferrer"
+                                 )
+                               }
+                             >
+                               <Eye className="h-4 w-4" />
+                               View
+                             </Button>
+ 
+                             {/* Documents dialog */}
+                             <Dialog
+                               open={docsLoadId === row.id}
+                               onOpenChange={(o) =>
+                                 setDocsLoadId(o ? row.id : null)
+                               }
+                             >
+                               <DialogTrigger asChild>
+                                 <Button
+                                   variant="ghost"
+                                   className="gap-2 hover:bg-violet-50"
+                                 >
+                                   <FileText className="h-4 w-4" />
+                                   Docs
+                                 </Button>
+                               </DialogTrigger>
+                               <DialogContent className="max-w-lg">
+                                 <DialogHeader>
+                                   <DialogTitle>
+                                     Documents — {row.id}
+                                   </DialogTitle>
+                                   <DialogDescription>
+                                     Invoice, POD, BOL, Confirmation
+                                   </DialogDescription>
+                                 </DialogHeader>
+                                 <div className="grid grid-cols-2 gap-3">
+                                   {mockDocs.map((d) => (
+                                     <Button
+                                       key={d}
+                                       variant="outline"
+                                       className="justify-start"
+                                     >
+                                       <FileText className="h-4 w-4 mr-2" />
+                                       {d}
+                                     </Button>
+                                   ))}
+                                 </div>
+                               </DialogContent>
+                             </Dialog>
+                           </div>
+                         </TableCell>
+                       </TableRow>
+                     );
+                   })}
+                 </TableBody>
+               </Table>
+             </div>
+           </CardContent>
+         </Card>
+       </div>
+     </>
+   );
+ }
+ 

@@ -1123,141 +1123,44 @@ const confirmRoleNo = () => {
                           </span>
                         </TableCell>
                         <TableCell className="text-right font-semibold">{dollars(row.profit)}</TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <Dialog
-                              open={viewLoadId === row.id}
-                              onOpenChange={(open) => {
-                                if (open) {
-                                  setLoadFrameLoaded(false);
-                                  setViewLoadId(row.id);
-                                  return;
-                                }
-                                setLoadFrameLoaded(false);
-                                setViewLoadId(null);
-                                const toFocus = lastFocusedRef.current;
-                                lastFocusedRef.current = null;
-                                setTimeout(() => toFocus?.focus(), 0);
-                              }}
-                            >
-                              <DialogTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  className="gap-2 hover:bg-sky-50"
-                                  onClick={(evt) => {
-                                    if (evt.currentTarget instanceof HTMLElement) {
-                                      lastFocusedRef.current = evt.currentTarget;
-                                    }
-                                    setLoadFrameLoaded(false);
-                                  }}
-                                >
-                                  <Eye className="h-4 w-4" />
-                                  View
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[95vw] max-w-[1400px] border-0 bg-transparent p-0 shadow-none outline-none">
-                                <motion.div
-                                  initial={{ opacity: 0, y: 24, scale: 0.985 }}
-                                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                                  exit={{ opacity: 0, y: 12, scale: 0.99 }}
-                                  transition={{ duration: 0.2, ease: [0.22, 0.61, 0.36, 1] }}
-                                  className="flex h-[86vh] flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-[0_24px_54px_-20px_rgba(15,23,42,0.40)] will-change-transform"
-                                >
-                                  <DialogHeader className="flex flex-row items-start justify-between gap-3 border-b border-slate-200/60 px-6 py-4">
-                                    <DialogTitle ref={dialogTitleRef} tabIndex={-1} className="sr-only">
-                                      Load details
-                                    </DialogTitle>
-                                    <DialogDescription className="sr-only">
-                                      Embedded preview of the selected load.
-                                    </DialogDescription>
+<TableCell className="text-right">
+  <div className="flex items-center justify-end gap-2">
+    {/* ✅ View: open new tab (no dialog/iframe) */}
+    <Button
+      variant="ghost"
+      className="gap-2 hover:bg-sky-50"
+      onClick={() => window.open(`/loads/update/${embedId}`, "_blank", "noopener,noreferrer")}
+    >
+      <Eye className="h-4 w-4" />
+      View
+    </Button>
 
-                                    {viewLoadId === row.id ? (
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        className="shrink-0"
-                                        onClick={() =>
-                                          window.open(`/loads/update/${embedId}`, "_blank", "noopener,noreferrer")
-                                        }
-                                      >
-                                        Open in new tab
-                                      </Button>
-                                    ) : (
-                                      <div aria-hidden className="h-9" />
-                                    )}
-                                  </DialogHeader>
+    {/* Documents */}
+    <Dialog open={docsLoadId === row.id} onOpenChange={(o) => setDocsLoadId(o ? row.id : null)}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" className="gap-2 hover:bg-violet-50">
+          <FileText className="h-4 w-4" />
+          Docs
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Documents — {row.id}</DialogTitle>
+          <DialogDescription>Invoice, POD, BOL, Confirmation</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3">
+          {mockDocs.map((d) => (
+            <Button key={d} variant="outline" className="justify-start">
+              <FileText className="h-4 w-4 mr-2" />
+              {d}
+            </Button>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  </div>
+</TableCell>
 
-                                  <div className="relative flex-1 bg-slate-50/40">
-                                    {!loadFrameLoaded && (
-                                      <div className="absolute inset-0 z-10 grid place-items-center bg-white">
-                                        <div className="flex flex-col items-center gap-3">
-                                          <div className="truck-bob">
-                                            <Truck className="h-8 w-8 text-emerald-600" aria-hidden />
-                                          </div>
-                                          <div className="truck-road" />
-                                        </div>
-                                      </div>
-                                    )}
-
-                                    {viewLoadId === row.id ? (
-                                      <iframe
-                                        ref={loadFrameRef}
-                                        title={`Load ${row.id}`}
-                                        src={`/loads/update/${embedId}?popup=true`}
-                                        className={[
-                                          "h-full w-full border-0 bg-white transition-opacity duration-10",
-                                          loadFrameLoaded ? "opacity-100" : "opacity-0",
-                                        ].join(" ")}
-                                        loading="eager"
-                                        referrerPolicy="no-referrer"
-                                        onLoad={() => {
-                                          try {
-                                            injectLoadEmbedCSS();
-                                            setTimeout(injectLoadEmbedCSS, 50);
-                                            setTimeout(injectLoadEmbedCSS, 250);
-                                            setTimeout(injectLoadEmbedCSS, 900);
-                                            setTimeout(injectLoadEmbedCSS, 1800);
-                                          } finally {
-                                            setLoadFrameLoaded(true);
-                                          }
-                                        }}
-                                      />
-                                    ) : (
-                                      <div className="flex h-full items-center justify-center p-6">
-                                        <div className="text-sm text-slate-500">Select a load to preview.</div>
-                                      </div>
-                                    )}
-                                  </div>
-                                </motion.div>
-                              </DialogContent>
-                            </Dialog>
-
-                            {/* Documents */}
-                          <Dialog open={docsLoadId === row.id} onOpenChange={(o) => setDocsLoadId(o ? row.id : null)}>
-                            <DialogTrigger asChild>
-                              <Button variant="ghost" className="gap-2 hover:bg-violet-50">
-                                <FileText className="h-4 w-4" />
-                                Docs
-                              </Button>
-                            </DialogTrigger>
-                            <DialogContent className="max-w-lg">
-                              <DialogHeader>
-                                <DialogTitle>Documents — {row.id}</DialogTitle>
-                                <DialogDescription>Invoice, POD, BOL, Confirmation</DialogDescription>
-                              </DialogHeader>
-                              <div className="grid grid-cols-2 gap-3">
-                                {mockDocs.map((d) => (
-                                  <Button key={d} variant="outline" className="justify-start">
-                                    <FileText className="h-4 w-4 mr-2" />
-                                    {d}
-                                  </Button>
-                                ))}
-                              </div>
-                            </DialogContent>
-                          </Dialog>
-                          </div>
-                        </TableCell>
                       </TableRow>
                     );
                   })}

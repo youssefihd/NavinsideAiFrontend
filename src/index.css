@@ -186,3 +186,12 @@ body[data-hide-chrome="true"] main {
 @media (prefers-reduced-motion: reduce) {
   [style*="task-sheen"] { animation: none !important; }
 }
+
+/* Remove horizontal centering and max-width when the page is loaded as a pop‑up */
+body[data-hide-chrome="true"] .max-w-\[1400px\] {
+  max-width: 100% !important;
+}
+body[data-hide-chrome="true"] .mx-auto {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
