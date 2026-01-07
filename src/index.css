@@ -195,3 +195,31 @@ body[data-hide-chrome="true"] .mx-auto {
   margin-left: 0 !important;
   margin-right: 0 !important;
 }
+
+/* Navinside shimmer / mirror light sweep */
+.navinside-shimmer {
+  position: relative;
+  display: inline-block;
+  font-weight: 500;
+  color: #7dd3fc; /* light blue */
+  background: linear-gradient(
+    110deg,
+    #fcfeff 10%,
+    #d68440 20%,
+    #3aafe6 60%
+  );
+  background-size: 200% 100%;
+  background-position: 0% 0%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: navinside-shimmer 3s linear infinite;
+}
+
+@keyframes navinside-shimmer {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 200% 0%;
+  }
+}

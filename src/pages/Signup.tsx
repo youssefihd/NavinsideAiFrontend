@@ -1,159 +1,394 @@
-import AutocompleteInput from "../components/common/AutoCompleteInput";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import axios from "@/lib/axios";
-import { useEffect, useState } from "react";
+import { toast } from "@/components/ui/use-toast";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
-import { toast } from "@/components/ui/use-toast";
-import { useNavigate } from "react-router-dom";
 
+/**
+ * Signup step 1 – Company information
+ *
+ * Collects the company's details in the first step of signup. A
+ * selection allows the user to specify whether the company is a
+ * 3PL, Freight Broker, or Carrier. After completing this form,
+ * the data is persisted to local storage and the user proceeds to
+ * the user‑information step (`/signup2`).
+ */
 export default function Signup() {
   const navigate = useNavigate();
 
-  const [companies, setCompanies] = useState([]);
+  // Provincial/state options keyed by country
+  const regionOptions: { [key: string]: string[] } = {
+    Canada: [
+      "Alberta",
+      "British Columbia",
+      "Manitoba",
+      "New Brunswick",
+      "Newfoundland and Labrador",
+      "Nova Scotia",
+      "Ontario",
+      "Prince Edward Island",
+      "Quebec",
+      "Saskatchewan",
+      "Northwest Territories",
+      "Nunavut",
+      "Yukon",
+    ],
+    USA: [
+      "Alabama",
+      "Alaska",
+      "Arizona",
+      "Arkansas",
+      "California",
+      "Colorado",
+      "Connecticut",
+      "Delaware",
+      "Florida",
+      "Georgia",
+      "Hawaii",
+      "Idaho",
+      "Illinois",
+      "Indiana",
+      "Iowa",
+      "Kansas",
+      "Kentucky",
+      "Louisiana",
+      "Maine",
+      "Maryland",
+      "Massachusetts",
+      "Michigan",
+      "Minnesota",
+      "Mississippi",
+      "Missouri",
+      "Montana",
+      "Nebraska",
+      "Nevada",
+      "New Hampshire",
+      "New Jersey",
+      "New Mexico",
+      "New York",
+      "North Carolina",
+      "North Dakota",
+      "Ohio",
+      "Oklahoma",
+      "Oregon",
+      "Pennsylvania",
+      "Rhode Island",
+      "South Carolina",
+      "South Dakota",
+      "Tennessee",
+      "Texas",
+      "Utah",
+      "Vermont",
+      "Virginia",
+      "Washington",
+      "West Virginia",
+      "Wisconsin",
+      "Wyoming",
+    ],
+  };
 
-  const [selectedCompany, setSelectedCompany] = useState(null);
-
+  // Company form state
   const [form, setForm] = useState({
     companyName: "",
     companyAddress: "",
-    accountingEmail: "",
-    username: "",
-    email: "",
-    password: "",
-    firstName: "",
-    lastName: "",
+    companyCity: "",
+    companyRegion: "",
+    companyZip: "",
+    companyCountry: "Canada",
+    companyPREmail: "",
+    companyDispatchEmail: "",
+    companyPhone: "",
+    companyWebsite: "",
+    companyType: "3PL",
   });
 
-  // Fetch companies for autocomplete
-  useEffect(() => {
-    axios.get("/api/companies/public-list").then((res) => {
-      setCompanies(res.data);
-    });
-  }, []);
-
-  // When user selects any company field → autofill all company fields
-  const applyCompanySelection = (company) => {
-    setSelectedCompany(company);
-
-    setForm({
-      ...form,
-      companyName: company.companyName,
-      companyAddress: company.companyAddress,
-      accountingEmail: company.accountingEmail,
-    });
+  // Handle input/select changes
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+  ) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleChange = (e) =>
-    setForm({
-      ...form,
-      [e.target.name]: e.target.value,
-    });
-
-  const handleSignup = async (e) => {
+  // Persist company info and advance to step 2
+  const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await axios.post("/api/auth/company-signup", form);
-      toast({ title: "Company created successfully!" });
-
-      localStorage.setItem("accessToken", res.data.access_token);
-      navigate("/");
+      // persist to local storage so signup2 can pick it up
+      localStorage.setItem(
+        "signupCompanyInfo",
+        JSON.stringify(form),
+      );
+      navigate("/signup2");
     } catch (err) {
       toast({
-        title: "Signup failed",
-        description: err.response?.data?.error || "Something went wrong.",
+        title: "Unable to continue",
+        description: "An error occurred while saving your company info.",
         variant: "destructive",
       });
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 px-4">
-      <Card className="w-full max-w-xl shadow-xl">
-        <CardContent className="p-6 space-y-6">
-          <h2 className="text-2xl font-bold text-center">Create Company Account</h2>
+    <div
+      className="min-h-screen bg-cover bg-center relative"
+      style={{ backgroundImage: "url('/logistics-bg.png')" }}
+    >
+      {/* Dark overlay for readability */}
+      <div className="absolute inset-0 bg-black/60" />
+      <div className="relative z-10 flex items-center justify-center min-h-screen px-4">
+        <Card className="w-full max-w-3xl shadow-2xl backdrop-blur-lg bg-white/35 dark:bg-gray-800/40 ring-1 ring-white/10 border-none">
+          <CardContent className="p-8 space-y-6">
+            <h2 className="text-3xl font-bold text-center text-gray-800 dark:text-gray-100">
+              Your Company's Information
+            </h2>
+            
+            <form onSubmit={handleNext} className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-center pt-6">
+                {/* Left side - Company Name and Address */}
+                <div className="sm:col-span-2 space-y-4">
+                <div>
+                <Label htmlFor="companyName">Company Name</Label>
+                <Input
+                  id="companyName"
+                  name="companyName"
+                  placeholder="e.g., Acme Logistics Inc."
+                  maxLength={100}
+                  value={form.companyName}
+                  onChange={handleChange}
+                  required
+                />
+                </div>
+                
+                <div>
+                <Label htmlFor="companyAddress">Address</Label>
+                <Input
+                  id="companyAddress"
+                  name="companyAddress"
+                  placeholder="e.g., 123 Main St."
+                  maxLength={120}
+                  value={form.companyAddress}
+                  onChange={handleChange}
+                  required
+                />
+                </div>
+                </div>
 
-          <form onSubmit={handleSignup} className="grid grid-cols-2 gap-4">
+                {/* Right side - Company Logo */}
+                <div className="flex flex-col items-center justify-center space-y-3 sm:col-span-1 sm:pt-0">
+                    <label
+                    htmlFor="companyLogo"
+                    className="h-40 w-40 rounded-full flex items-center justify-center cursor-pointer overflow-hidden bg-gray-200 dark:bg-gray-700"
+                    >
+                    {form.companyLogo ? (
+                      <img
+                      src={URL.createObjectURL(form.companyLogo)}
+                      alt="Logo preview"
+                      className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-gray-500">Logo</span>
+                    )}
+                    </label>
+                  <input
+                    id="companyLogo"
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) setForm((prev) => ({ ...prev, companyLogo: file }));
+                    }}
+                    className="hidden"
+                  />
+                </div>
+                </div>
 
-            {/* COMPANY NAME */}
-            <div className="col-span-2">
-              <AutocompleteInput
-                label="Company Name"
-                value={{ label: form.companyName }}
-                suggestions={companies}
-                onChange={applyCompanySelection}
-                placeholder="Type to search company name..."
-              />
-            </div>
+              
 
-            {/* COMPANY ADDRESS */}
-            <div className="col-span-2">
-              <AutocompleteInput
-                label="Company Address"
-                value={{ label: form.companyAddress }}
-                suggestions={companies.map(c => ({ ...c, label: c.address }))}
-                onChange={applyCompanySelection}
-                placeholder="Type to search company address..."
-              />
-            </div>
-
-            {/* ACCOUNTING EMAIL */}
-            <div className="col-span-2">
-              <AutocompleteInput
-                label="Accounting Email"
-                value={{ label: form.accountingEmail }}
-                suggestions={companies.map(c => ({ ...c, label: c.accountingEmail }))}
-                onChange={applyCompanySelection}
-                placeholder="Type to search accounting email..."
-              />
-            </div>
-
-            {/* FIRST NAME */}
-            <div>
-              <Label>First Name</Label>
-              <Input name="firstName" value={form.firstName} onChange={handleChange} />
-            </div>
-
-            {/* LAST NAME */}
-            <div>
-              <Label>Last Name</Label>
-              <Input name="lastName" value={form.lastName} onChange={handleChange} />
-            </div>
-
-            {/* USERNAME */}
-            <div>
-              <Label>Username</Label>
-              <Input name="username" value={form.username} onChange={handleChange} />
-            </div>
-
-            {/* EMAIL */}
-            <div>
-              <Label>Email</Label>
-              <Input name="email" value={form.email} onChange={handleChange} />
-            </div>
-
-            {/* PASSWORD */}
-            <div className="col-span-2">
-              <Label>Password</Label>
-              <Input type="password" name="password" value={form.password} onChange={handleChange} />
-            </div>
-
-            <Button type="submit" className="col-span-2 w-full">
-              Create Account
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              className="col-span-2 w-full"
-              onClick={() => navigate("/login")}
-            >
-              Back to Login
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="companyCity">City</Label>
+                    <Input
+                      id="companyCity"
+                      name="companyCity"
+                      placeholder="e.g., Toronto"
+                      maxLength={60}
+                      value={form.companyCity}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="companyCountry">Country</Label>
+                    <select
+                      id="companyCountry"
+                      name="companyCountry"
+                      value={form.companyCountry}
+                      onChange={handleChange}
+                      className="mt-1 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
+                    >
+                      {Object.keys(regionOptions).map((country) => (
+                        <option key={country} value={country}>
+                          {country}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="companyRegion">
+                      {form.companyCountry === "USA" ? "State" : "Province"}
+                    </Label>
+                    <select
+                      id="companyRegion"
+                      name="companyRegion"
+                      value={form.companyRegion}
+                      onChange={handleChange}
+                      className="mt-1 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
+                    >
+                      <option value="">Select a state or province</option>
+                      {regionOptions[form.companyCountry].map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="companyZip">Zip/Postal Code</Label>
+                    <Input
+                      id="companyZip"
+                      name="companyZip"
+                      placeholder="e.g., M5H 2N2 or 10001"
+                      maxLength={12}
+                      value={form.companyZip}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="companyPREmail">Accounts P/R Email</Label>
+                    <Input
+                      id="companyPREmail"
+                      name="companyPREmail"
+                      type="email"
+                      placeholder="e.g., ap@acme.com"
+                      maxLength={120}
+                      value={form.companyPREmail}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="companyDispatchEmail">Dispatch Email</Label>
+                    <Input
+                      id="companyDispatchEmail"
+                      name="companyDispatchEmail"
+                      type="email"
+                      placeholder="e.g., dispatch@acme.com"
+                      maxLength={120}
+                      value={form.companyDispatchEmail}
+                      onChange={handleChange}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="companyPhone">Company Phone Number</Label>
+                    <Input
+                      id="companyPhone"
+                      name="companyPhone"
+                      type="tel"
+                      placeholder="e.g., 555-123-4567"
+                      maxLength={20}
+                      value={form.companyPhone}
+                      onChange={handleChange}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="companyWebsite">Website</Label>
+                    <Input
+                      id="companyWebsite"
+                      name="companyWebsite"
+                      type="url"
+                      placeholder="e.g., https://acme.com"
+                      maxLength={120}
+                      value={form.companyWebsite}
+                      onChange={handleChange}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                  <Label htmlFor="companyType">Company Type</Label>
+                  <select
+                    id="companyType"
+                    name="companyType"
+                    value={form.companyType}
+                    onChange={handleChange}
+                    className="mt-0 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
+                  >
+                    <option value="3PL">3PL</option>
+                    <option value="Freight Broker">Freight Broker</option>
+                    <option value="Carrier">Carrier</option>
+                  </select>
+                  </div>
+                  <div>
+                  <Label htmlFor="companyPayableTerms">Payable Terms</Label>
+                  <Input
+                    id="companyPayableTerms"
+                    name="companyPayableTerms"
+                    type="number"
+                    placeholder="e.g., 30"
+                    min={0}
+                    max={365}
+                    value={form.companyPayableTerms || ""}
+                    onChange={handleChange}
+                  />
+                  </div>
+                  <div>
+                  <Label htmlFor="companyReceivableTerms">Receivable Terms</Label>
+                  <Input
+                    id="companyReceivableTerms"
+                    name="companyReceivableTerms"
+                    type="number"
+                    placeholder="e.g., 45"
+                    min={0}
+                    max={365}
+                    value={form.companyReceivableTerms || ""}
+                    onChange={handleChange}
+                  />
+                  </div>
+                </div>
+              </div>
+              {/* Buttons */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Button
+                  type="submit"
+                  className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50"
+                >
+                  Next
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50 hover:border-blue-900"
+                  onClick={() => navigate("/login")}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

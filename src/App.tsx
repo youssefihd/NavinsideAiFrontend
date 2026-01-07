@@ -10,6 +10,8 @@ import { useMsal } from "@azure/msal-react";
 import { useEffect, useState } from "react";
 import Partners from "./pages/Partners";
 import Signup from "./pages/Signup.tsx";
+import Signup2 from "./pages/signup2.tsx";
+import SignupConfirmation from "@/pages/SignupConfirmation.tsx";
 // Layout
 import { MainLayout } from "./components/layout/MainLayout";
 
@@ -107,8 +109,11 @@ const App = () => {
             <BrowserRouter basename={basename}>
               <Routes>
                 <Route path="/login" element={<Login />} />
-<Route path="/signup" element={<Signup />} />
+              <Route path="/signup" element={<Signup />} />
+              <Route path="/signup2" element={<Signup2 />} />
+              <Route path="/SignupConfirmation" element={<SignupConfirmation />} />
                 {/* Dashboard & Main Pages */}
+                
                 <Route path="/" element={<MainLayout><Index /></MainLayout>} />
                 <Route path="/emails" element={<MainLayout><Emails /></MainLayout>} />
 

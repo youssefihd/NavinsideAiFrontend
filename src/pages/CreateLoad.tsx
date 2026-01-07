@@ -1697,7 +1697,7 @@ useEffect(() => {
 
           {/* Client */}
           <div>
-            <label className="block text-xs font-medium mb-1">{t("client")}</label>
+          
          <AutocompleteInput
   label={t("client")}
   suggestions={clients.map(c => ({ id: c.id, label: c.companyName }))}
