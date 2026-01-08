@@ -1145,6 +1145,7 @@ additionalCharges: [...additionalCharges],
   const payloadId = opts?.id ?? id;
 
   return {
+    // ✅ Only include ID for updates
     ...(payloadId && { id: Number(payloadId) }),
     
     // Basic fields
@@ -1157,14 +1158,14 @@ additionalCharges: [...additionalCharges],
     dimensions: totals.dimsString,
     weight: String(totals.totalWeightLb),
     quantity: String(totals.totalQty),
-    shippingHours: f.shippingHours || "",
-    receivingHours: f.receivingHours || "",
+    shippingHours: f.shippingHours,
+    receivingHours: f.receivingHours,
     codType: f.codType,
-    additionalInformation: f.additionalInformation || "",
-    pickupNumber: f.pickupNumber || "",
-    dropoffNumber: f.dropoffNumber || "",
-    purchaseOrder: f.purchaseOrder || "",
-    trackingNumber: f.trackingNumber || "",
+    additionalInformation: f.additionalInformation,
+    pickupNumber: f.pickupNumber,
+    dropoffNumber: f.dropoffNumber,
+    purchaseOrder: f.purchaseOrder,
+    trackingNumber: f.trackingNumber,
     
     // Calculated fields
     additionalCharges: cleanedCharges,
@@ -1173,44 +1174,52 @@ additionalCharges: [...additionalCharges],
     profit: (Number(f.price) || 0) + priceAdd - ((Number(f.cost) || 0) + costAdd),
     profitPourcentage: String(f.profitPourcentage ?? "0"),
     
-    // ✅ CLIENT - Only send ID if selected
-   ...(f.clientId && {
+    // ✅ Client - send ID or full object
+    ...(f.clientId && {
       clientId: Number(f.clientId),
+      clientCompanyName: f.clientCompanyName,
+      clientContact: f.clientContact,
+      clientEmail: f.clientEmail,
+      clientPhone: f.clientPhone,
+      clientAddress: f.clientAddress,
     }),
-    // ✅ CARRIER - Send ID if selected, OR send all fields for matching
-    // Backend will match by email/phone/name or create new
-    ...(f.carrierId || f.carrierCompanyName || f.carrierEmail || f.carrierCompanyNumber) && {
-      carrierId: f.carrierId ? Number(f.carrierId) : null,
-      carrierCompanyName: f.carrierCompanyName || "",
-      carrierEmail: f.carrierEmail || "",
-      carrierCompanyNumber: f.carrierCompanyNumber || "",
-      carrierDispatcher: f.carrierDispatcher || "",
-      carrierRating: Number(opts?.carrierRating ?? carrierRating) || 0,
+    
+    // ✅ Shipper - send ID or full object
+    ...(f.shipperId || f.shipperCompanyName) && {
+      shipperId: f.shipperId ? Number(f.shipperId) : null,
+      shipperCompanyName: f.shipperCompanyName,
+      shipperContact: f.shipperContact,
+      shipperEmail: f.shipperEmail,
+      shipperPhoneNumber: f.shipperPhoneNumber,
+      shipperAddress: f.shipperAddress,
+      shipperCity: f.shipperCity,
+      shipperPostalCode: f.shipperPostalCode,
+      shipperProvince: f.shipperProvince,
+      shipperCountry: f.shipperCountry,
     },
     
-    // ✅ SHIPPER - Always send
-    shipperId: f.shipperId ? Number(f.shipperId) : null,
-    shipperCompanyName: f.shipperCompanyName || "",
-    shipperContact: f.shipperContact || "",
-    shipperEmail: f.shipperEmail || "",
-    shipperPhoneNumber: f.shipperPhoneNumber || "",
-    shipperAddress: f.shipperAddress || "",
-    shipperCity: f.shipperCity || "",
-    shipperPostalCode: f.shipperPostalCode || "",
-    shipperProvince: f.shipperProvince || "",
-    shipperCountry: f.shipperCountry || "",
+    // ✅ Consignee - send ID or full object
+    ...(f.consigneeId || f.consigneeCompanyName) && {
+      consigneeId: f.consigneeId ? Number(f.consigneeId) : null,
+      consigneeCompanyName: f.consigneeCompanyName,
+      consigneeContact: f.consigneeContact,
+      consigneeEmail: f.consigneeEmail,
+      consigneePhoneNumber: f.consigneePhoneNumber,
+      consigneeAddress: f.consigneeAddress,
+      consigneeCity: f.consigneeCity,
+      consigneePostalCode: f.consigneePostalCode,
+      consigneeProvince: f.consigneeProvince,
+      consigneeCountry: f.consigneeCountry,
+    },
     
-    // ✅ CONSIGNEE - Always send
-    consigneeId: f.consigneeId ? Number(f.consigneeId) : null,
-    consigneeCompanyName: f.consigneeCompanyName || "",
-    consigneeContact: f.consigneeContact || "",
-    consigneeEmail: f.consigneeEmail || "",
-    consigneePhoneNumber: f.consigneePhoneNumber || "",
-    consigneeAddress: f.consigneeAddress || "",
-    consigneeCity: f.consigneeCity || "",
-    consigneePostalCode: f.consigneePostalCode || "",
-    consigneeProvince: f.consigneeProvince || "",
-    consigneeCountry: f.consigneeCountry || "",
+    // ✅ Carrier - send ID or full object
+    ...(f.carrierId || f.carrierCompanyName) && {
+      carrierId: f.carrierId ? Number(f.carrierId) : null,
+      carrierCompanyName: f.carrierCompanyName,
+      carrierEmail: f.carrierEmail,
+      carrierCompanyNumber: f.carrierCompanyNumber,
+      carrierRating: Number(opts?.carrierRating ?? carrierRating) || 0,
+    },
     
     // Equipment IDs
     equipmentIds: (f.equipmentIds ?? []).map((x: any) => Number(x)),
@@ -1220,27 +1229,7 @@ additionalCharges: [...additionalCharges],
     accountManagerId: f.accountManagerId ?? null,
   };
 };
-const [clientSearchTerm, setClientSearchTerm] = useState(""); 
-useEffect(() => {
-  const companyId = localStorage.getItem("companyId");
-  if (!companyId) return;
-  
-  const fetchClients = async () => {
-    try {
-      const res = await api.get(`/api/clients`, {
-        params: { 
-          companyId,
-          search: clientSearchTerm // Add search param to backend
-        }
-      });
-      setClients(res.data);
-    } catch (err) {
-      console.error("Failed to fetch clients", err);
-    }
-  };
-  
-  fetchClients();
-}, [clientSearchTerm]);
+
   const saveLoad = useCallback(
   async (opts?: { showToast?: boolean; force?: boolean }) => {
     if (searchMode) return false;
@@ -1714,14 +1703,10 @@ useEffect(() => {
   suggestions={clients.map(c => ({ id: c.id, label: c.companyName }))}
   value={
     form.clientId
-      ? { 
-          id: form.clientId, 
-          label: clients.find(c => c.id === form.clientId)?.name || form.clientName 
-        }
+      ? { id: form.clientId, label: clients.find(c => c.id === form.clientId)?.companyName || form.clientName }
       : (form.clientName ? { id: null, label: form.clientName } : null)
   }
   onInputChange={(text) => {
-    setClientSearchTerm(text);
     updateForm((p: AnyObj) => ({
       ...p,
       clientId: null,
@@ -1730,16 +1715,14 @@ useEffect(() => {
   }}
   onChange={(val) => {
     const selected = clients.find(c => c.id === val?.id);
-    if (selected) {
-      updateForm((p: AnyObj) => ({
-        ...p,
-        clientId: selected.id,
-        clientName: selected.name,
-        // Optionally populate other client fields if needed
-      }));
-    }
+    updateForm((p: AnyObj) => ({
+      ...p,
+      clientId: selected?.id ?? null,
+      clientName: selected?.companyName ?? (val?.label ?? p.clientName),
+    }));
   }}
 />
+
           </div>
 
           {/* COD Type */}
