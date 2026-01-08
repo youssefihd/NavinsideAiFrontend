@@ -2421,36 +2421,7 @@ useEffect(() => {
               </div>
 
               {/* Row 2: Contact - Email - Phone */}
-              <div className="grid grid-cols-3 gap-3 mt-2">
-                <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("contact")}</label>
-                  <Input
-                    name="shipperContact"
-                    value={form.shipperContact || ""}
-                    onChange={handleChange}
-                    className="px-2 py-1 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("email")}</label>
-                  <Input
-                    name="shipperEmail"
-                    type="email"
-                    value={form.shipperEmail || ""}
-                    onChange={handleChange}
-                    className="px-2 py-1 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("phone")}</label>
-                  <Input
-                    name="shipperPhoneNumber"
-                    value={form.shipperPhoneNumber || ""}
-                    onChange={handleChange}
-                    className="px-2 py-1 text-sm"
-                  />
-                </div>
-              </div>
+             
 
               <div className="grid grid-cols-3 gap-3 mt-2">
                 <div>
@@ -2494,6 +2465,36 @@ useEffect(() => {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+              </div>
+               <div className="grid grid-cols-3 gap-3 mt-2">
+                <div>
+                  <label className="block text-xs font-medium mb-0.5">{t("contact")}</label>
+                  <Input
+                    name="shipperContact"
+                    value={form.shipperContact || ""}
+                    onChange={handleChange}
+                    className="px-2 py-1 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-0.5">{t("email")}</label>
+                  <Input
+                    name="shipperEmail"
+                    type="email"
+                    value={form.shipperEmail || ""}
+                    onChange={handleChange}
+                    className="px-2 py-1 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-0.5">{t("phone")}</label>
+                  <Input
+                    name="shipperPhoneNumber"
+                    value={form.shipperPhoneNumber || ""}
+                    onChange={handleChange}
+                    className="px-2 py-1 text-sm"
+                  />
                 </div>
               </div>
             </SectionCard>
@@ -2619,36 +2620,7 @@ useEffect(() => {
               </div>
 
               {/* Row 2: Contact - Email - Phone */}
-              <div className="grid grid-cols-3 gap-3 mt-2">
-                <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("contact")}</label>
-                  <Input
-                    name="consigneeContact"
-                    value={form.consigneeContact || ""}
-                    onChange={handleChange}
-                    className="px-2 py-1 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("email")}</label>
-                  <Input
-                    name="consigneeEmail"
-                    type="email"
-                    value={form.consigneeEmail || ""}
-                    onChange={handleChange}
-                    className="px-2 py-1 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("phone")}</label>
-                  <Input
-                    name="consigneePhoneNumber"
-                    value={form.consigneePhoneNumber || ""}
-                    onChange={handleChange}
-                    className="px-2 py-1 text-sm"
-                  />
-                </div>
-              </div>
+             
 
               <div className="grid grid-cols-3 gap-3 mt-2">
                 <div>
@@ -2692,6 +2664,36 @@ useEffect(() => {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+              </div>
+               <div className="grid grid-cols-3 gap-3 mt-2">
+                <div>
+                  <label className="block text-xs font-medium mb-0.5">{t("contact")}</label>
+                  <Input
+                    name="consigneeContact"
+                    value={form.consigneeContact || ""}
+                    onChange={handleChange}
+                    className="px-2 py-1 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-0.5">{t("email")}</label>
+                  <Input
+                    name="consigneeEmail"
+                    type="email"
+                    value={form.consigneeEmail || ""}
+                    onChange={handleChange}
+                    className="px-2 py-1 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-0.5">{t("phone")}</label>
+                  <Input
+                    name="consigneePhoneNumber"
+                    value={form.consigneePhoneNumber || ""}
+                    onChange={handleChange}
+                    className="px-2 py-1 text-sm"
+                  />
                 </div>
               </div>
             </SectionCard>
