@@ -251,59 +251,6 @@ const [clientOpen, setClientOpen] = useState(false);
 const [clientLoading, setClientLoading] = useState(false);
 const [selectedClient, setSelectedClient] = useState<SuggestionItem | null>(null);
 
-useEffect(() => {
-  const q = clientQuery.trim();
-  if (!q) {
-    setClientSuggestions([]);
-    setClientLoading(false);
-    return;
-  }
-
-  const t = setTimeout(async () => {
-    try {
-      setClientLoading(true);
-      const list = await suggestClients(q); // <-- your function
-      setClientSuggestions(
-        (list || []).map((c: any) => ({ id: c.id, label: c.name }))
-      );
-    } finally {
-      setClientLoading(false);
-    }
-  }, 250);
-
-  return () => clearTimeout(t);
-}, [clientQuery]);
-
-useEffect(() => {
-  const q = clientQuery.trim();
-  if (!companyId || q.length < 1) {
-    setClientSuggestions([]);
-    return;
-  }
-
-  const t = setTimeout(async () => {
-    try {
-      setClientLoading(true);
-      const res = await api.get<ClientDTO[]>("/api/clients/suggest", {
-        params: { companyId, q, limit: 10 },
-      });
-
-      setClientSuggestions(
-        (res.data ?? [])
-          .filter((x) => x?.id != null)
-          .map((c) => ({ id: c.id!, label: c.name || "" }))
-          .filter((x) => x.label.trim().length > 0)
-      );
-      setClientOpen(true);
-    } catch {
-      setClientSuggestions([]);
-    } finally {
-      setClientLoading(false);
-    }
-  }, 250);
-
-  return () => clearTimeout(t);
-}, [clientQuery, companyId]);
 
 const loadClientDetailsAndAutofill = async (id: number) => {
   if (!companyId) return;
@@ -344,6 +291,35 @@ const loadClientDetailsAndAutofill = async (id: number) => {
 
   const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
   const [pendingRole, setPendingRole] = useState<"shipper" | "consignee" | null>(null);
+useEffect(() => {
+  const q = clientQuery.trim();
+  if (!companyId || q.length < 1) {
+    setClientSuggestions([]);
+    return;
+  }
+
+  const t = setTimeout(async () => {
+    try {
+      setClientLoading(true);
+      const res = await api.get<ClientDTO[]>("/api/clients/suggest", {
+        params: { companyId, q, limit: 10 },
+      });
+
+      setClientSuggestions(
+        (res.data ?? [])
+          .filter((x) => x?.id != null)
+          .map((c) => ({ id: c.id!, label: c.name || "" }))
+          .filter((x) => x.label.trim().length > 0)
+      );
+    } catch {
+      setClientSuggestions([]);
+    } finally {
+      setClientLoading(false);
+    }
+  }, 250);
+
+  return () => clearTimeout(t);
+}, [clientQuery, companyId]);
 
   React.useEffect(() => {
     if (!activeLanguageContact) return;
@@ -767,58 +743,39 @@ const handleSaveClient = async () => {
                <div className="relative">
   <label className="text-sm font-medium text-gray-700">Company name</label>
 <div>
-  <AutocompleteInput
-    value={
-      selectedClient
-        ? { id: selectedClient.id, label: selectedClient.label }
-        : { id: "", label: clientForm.name } // or whatever state holds client name
-    }
-    suggestions={clientSuggestions}
-    placeholder={clientLoading ? "Searching..." : "Start typing client name..."}
-    onInputChange={(text: string) => {
-      setClientQuery(text);
-      setSelectedClient(null);
-      setClientForm((c) => ({ ...c, name: text })); // adjust to your client state
-    }}
-    onChange={async (item: SuggestionItem) => {
-      const id = Number(item.id);
-      setSelectedClient({ id, label: item.label });
-      setClientForm((c) => ({ ...c, name: item.label }));
+ <AutocompleteInput
+  value={
+    selectedClient
+      ? { id: selectedClient.id, label: selectedClient.label }
+      : { id: "", label: company.name }
+  }
+  suggestions={clientSuggestions}
+  placeholder={clientLoading ? "Searching..." : "Start typing client name..."}
+  onInputChange={(text: string) => {
+    setClientQuery(text);
+    setSelectedClient(null);
+    updateCompany("name", text);
+  }}
+  onChange={async (item: SuggestionItem) => {
+    const id = Number(item.id);
+    setSelectedClient({ id, label: item.label });
+    updateCompany("name", item.label);
 
-      // Optional: load client details and autofill
-      // await loadClientDetailsAndAutofill(id);
-    }}
-    onCreate={(name: string) => {
-      setClientForm((c) => ({ ...c, name }));
-      toast({
-        title: "Not found",
-        description: `Create new client "${name}" (Phase 2).`,
-      });
-    }}
-  />
+    // autofill full client details
+    await loadClientDetailsAndAutofill(id);
+  }}
+  onCreate={(name: string) => {
+    updateCompany("name", name);
+    toast({
+      title: "Not found",
+      description: `Create new client "${name}" (Phase 2).`,
+    });
+  }}
+/>
+
 </div>
 
 
-  {clientOpen && (clientLoading || clientSuggestions.length > 0) && (
-    <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-      {clientLoading ? (
-        <div className="px-3 py-2 text-sm text-slate-500">Searching…</div>
-      ) : (
-        <div className="max-h-64 overflow-y-auto">
-          {clientSuggestions.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
-              onClick={() => loadClientDetailsAndAutofill(s.id)}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )}
 </div>
 
                 <div>

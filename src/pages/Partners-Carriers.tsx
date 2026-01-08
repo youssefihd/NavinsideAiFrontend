@@ -59,43 +59,27 @@ import AutocompleteInput from "@/components/common/AutocompleteInput";
         uploadedAtISO: string;
       };
 
-     type CarrierForm = {
-  // carrier main fields
-  name: string;
-  phone: string;
-  email: string;
-  website: string;
-  address1: string;
-  address2?: string;
-  city: string;
-  province: string;
-  postalCode: string;
+type CarrierDTO = {
+  id: number;
+  name?: string;
+  mcNumber?: string;
+  dotNumber?: string;
+  email?: string;
+  phone?: string;
+  rating?: number;
+  insurer?: string;
+  policyNumber?: string;
+  policyExpiry?: string; // "YYYY-MM-DD"
+  cargoLiabilityAmount?: number | null;
+  cargoLiabilityCurrency?: "USD" | "CAD";
+  website?: string | null;
+  equipmentIds?: number[];
+  equipmentTypes?: string[];
   country: "Canada" | "USA" | "";
-
-  // accounting (optional, if you want)
-  arContactName: string;
-  arEmail: string;
-  arPhone: string;
-  paymentTerms: string;
-
-  // insurance
-  insurer: string;
-  policyNumber: string;
-  policyExpiry: string; // YYYY-MM-DD
-  cargoLiabilityAmount: string; // keep string in UI
-  cargoLiabilityCurrency: "USD" | "CAD";
-
-  // authority
-  mcNumber: string;
-  USDOT: string;
-
-  // equipment
-  equipmentIds: number[];        // ✅ what backend wants
-  equipmentTypes: string[];      // UI chips (optional display)
-
-  // docs
-  carrierDocs: CarrierDoc[];
+  province: string;
+  city: string;
 };
+
 
 
       type LoadRow = {
@@ -116,12 +100,12 @@ import AutocompleteInput from "@/components/common/AutocompleteInput";
       };
 
      type ClientFormSnapshot = {
-  company: CarrierForm; // (you can rename snapshot field too, but not required)
+  company: CarrierDTO; // (you can rename snapshot field too, but not required)
   contacts: Contact[];
   rating: number;
 };
 
-const buildDefaultCompany = (): CarrierForm => ({
+const buildDefaultCompany = (): CarrierDTO => ({
   name: "",
   phone: "",
   email: "",
@@ -153,7 +137,7 @@ const buildDefaultCompany = (): CarrierForm => ({
   carrierDocs: [],
 });
 
-const buildBlankSearchCompany = (): CarrierForm => ({
+const buildBlankSearchCompany = (): CarrierDTO => ({
   ...buildDefaultCompany(),
   country: "",
 });
@@ -267,7 +251,7 @@ const buildBlankSearchCompany = (): CarrierForm => ({
         /* ---------------------------------
           Company + A/R state
         ---------------------------------- */
-        const [company, setCompany] = useState<CarrierForm>(() => buildDefaultCompany());
+        const [company, setCompany] = useState<CarrierDTO>(() => buildDefaultCompany());
 
 
         /* ---------------------------------
@@ -450,7 +434,7 @@ useEffect(() => {
         /* ---------------------------------
           Handlers
         ---------------------------------- */
-      const updateCompany = <K extends keyof CarrierForm>(key: K, val: CarrierForm[K]) => {
+      const updateCompany = <K extends keyof CarrierDTO>(key: K, val: CarrierDTO[K]) => {
   setCompany((c) => ({ ...c, [key]: val }));
 };
 
@@ -500,7 +484,9 @@ const handleSaveCarrier = async () => {
       email: company.email,
       phone: company.phone,
       rating,
-
+ country: company.country || null,
+      province: company.province || null,
+      website: company.website || null,
       insurer: company.insurer,
       policyNumber: company.policyNumber,
       policyExpiry: company.policyExpiry || null,
@@ -521,6 +507,39 @@ const handleSaveCarrier = async () => {
       description: e?.response?.data?.message ?? e?.message ?? "Error",
     });
   }
+};
+const loadCarrierDetailsAndAutofill = async (id: number) => {
+  const res = await api.get<CarrierDTO>(`/api/carriers/${id}`, {
+    params: { companyId },
+  });
+  const dto = res.data;
+
+  setCompany((c) => ({
+    ...c,
+    name: dto.name ?? c.name,
+    mcNumber: dto.mcNumber ?? c.mcNumber,
+    USDOT: dto.dotNumber ?? c.USDOT,
+    email: dto.email ?? c.email,
+    phone: dto.phone ?? c.phone,
+ website: dto.website ?? c.website,
+
+    // ✅ ADD THESE (and keep empty string if null)
+    country: (dto.country ?? "") as any,
+    province: (dto.province ?? "") as any,
+    insurer: dto.insurer ?? c.insurer,
+    policyNumber: dto.policyNumber ?? c.policyNumber,
+    policyExpiry: dto.policyExpiry ?? c.policyExpiry,
+
+    cargoLiabilityAmount:
+      dto.cargoLiabilityAmount == null ? "" : String(dto.cargoLiabilityAmount),
+    cargoLiabilityCurrency: dto.cargoLiabilityCurrency ?? c.cargoLiabilityCurrency,
+
+    equipmentIds: dto.equipmentIds ?? [],
+    equipmentTypes: dto.equipmentTypes ?? [],
+  }));
+
+  // optional: also sync rating if you want it from backend
+  if (typeof dto.rating === "number") setRating(Math.round(dto.rating));
 };
 
 
@@ -659,6 +678,7 @@ const toggleEquipment = (eq: { id: number; type: string }) => {
           return `${n.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
         };
 
+
         /* ---------------------------------
           Render
         ---------------------------------- */
@@ -796,16 +816,22 @@ const toggleEquipment = (eq: { id: number; type: string }) => {
       setSelectedCarrier(null);
       updateCompany("name", text);
     }}
-    onChange={async (item: SuggestionItem) => {
-      const id = Number(item.id);
-      setSelectedCarrier({ id, label: item.label });
-      updateCompany("name", item.label);
+   onChange={async (item: SuggestionItem) => {
+  const id = Number(item.id);
+  setSelectedCarrier({ id, label: item.label });
+  updateCompany("name", item.label);
 
-      // Optional: load full carrier and autofill other fields
-      // const carrier = await api.get(`/api/carriers/${id}`, { params: { companyId } });
-      // updateCompany("mcNumber", carrier.data.mcNumber ?? "");
-      // updateCompany("USDOT", carrier.data.dotNumber ?? "");
-    }}
+  try {
+    await loadCarrierDetailsAndAutofill(id);
+    toast({ title: "Carrier loaded", description: "Autofilled from existing carrier." });
+  } catch (e: any) {
+    toast({
+      title: "Could not load carrier",
+      description: e?.response?.data?.message ?? e?.message ?? "Try again.",
+    });
+  }
+}}
+
     onCreate={(name: string) => {
       updateCompany("name", name);
       toast({
