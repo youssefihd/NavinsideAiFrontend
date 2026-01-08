@@ -1708,19 +1708,10 @@ useEffect(() => {
 
           {/* Client */}
           <div>
-<<<<<<< HEAD
           
          <AutocompleteInput
   label={t("client")}
   suggestions={clients.map(c => ({ id: c.id, label: c.companyName }))}
-=======
-            <label className="block text-xs font-medium mb-1">{t("client")}</label>
-        <AutocompleteInput
-  suggestions={clients.map(c => ({ 
-    id: c.id, 
-    label: `${c.companyName}${c.contact ? ` - ${c.contact}` : ""}${c.email ? ` (${c.email})` : ""}` 
-  }))}
->>>>>>> 94e3a407ac07c4658bdc58338281a5fa967d88d2
   value={
     form.clientId
       ? { 
