@@ -9,12 +9,15 @@
   // DESIGN: Clean logistics aesthetic, readable at a glance, strong contrast,
   //         sensible spacing, subtle glass accents to match the Partners shell.
   // INTEGRATION: Wire `handleSave` and `fetch` stubs to your Spring backend later.
+import AutocompleteInput from "@/components/common/AutoCompleteInput";
 
-  import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
   import { AnimatePresence, motion } from "framer-motion";
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
   import { toast } from "@/components/ui/use-toast";
+  import api from "@/lib/axios";
+
   import {
     Dialog,
     DialogContent,
@@ -47,23 +50,23 @@
     rating: number;
   };
 
-  type Company = {
-    name: string;
-    phone: string;
-    address1: string;
-    address2?: string;
-    province: string;
-    postalCode: string;
-    country: string;
-    arContactName: string;
-    arEmail: string;
-    arPhone: string;
-    paymentTerms: string;
-        roles: {
-    shipper: boolean;
-    Client: boolean;
-      };
-  };
+ type Company = {
+  name: string;
+  phone: string;
+  email: string;
+  website: string;
+  address1: string;
+  address2?: string;
+  province: string;
+  postalCode: string;
+  country: string;
+  arContactName: string;
+  arEmail: string;
+  arPhone: string;
+  paymentTerms: string;
+  roles: { shipper: boolean; Client: boolean };
+};
+
 
   type LoadRow = {
     id: string; // loadId
@@ -87,6 +90,29 @@
     contacts: Contact[];
     rating: number;
   };
+type ConsigneeDTO = {
+  id: number;
+  name: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  email?: string;
+  number?: string;
+  website?: string;
+};
+const normalizeCountry = (raw?: string | null): "Canada" | "USA" | "" => {
+  const v = (raw ?? "").trim().toUpperCase();
+  if (["CANADA", "CA"].includes(v)) return "Canada";
+  if (["USA", "US", "UNITED STATES", "UNITED STATES OF AMERICA"].includes(v)) return "USA";
+  return "";
+};
+
+const normalizeProvince = (raw?: string | null) => (raw ?? "").trim();
+
+type SuggestionItem = { id: number | string; label: string };
 
   const buildDefaultCompany = (): Company => ({
     name: "",
@@ -197,6 +223,113 @@
       Company + A/R state
     ---------------------------------- */
     const [company, setCompany] = useState<Company>(() => buildDefaultCompany());
+type SuggestionItem = { id: number | string; label: string };
+
+type ConsigneeDTO = {
+  id: number;
+  name: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  email?: string;
+  number?: string;
+  website?: string;
+};
+
+const normalizeCountry = (raw?: string | null): "Canada" | "USA" | "" => {
+  const v = (raw ?? "").trim().toUpperCase();
+  if (["CANADA", "CA"].includes(v)) return "Canada";
+  if (["USA", "US", "UNITED STATES", "UNITED STATES OF AMERICA"].includes(v)) return "USA";
+  return "";
+};
+
+const normalizeProvince = (raw?: string | null) => (raw ?? "").trim();
+
+// ✅ companyId (use one source consistently)
+const companyId = localStorage.getItem("companyId") || "";
+
+// Autocomplete state
+const [consigneeQuery, setConsigneeQuery] = useState("");
+const [consigneeSuggestions, setConsigneeSuggestions] = useState<SuggestionItem[]>([]);
+const [selectedConsignee, setSelectedConsignee] = useState<SuggestionItem | null>(null);
+const [consigneeLoading, setConsigneeLoading] = useState(false);
+
+// Suggest endpoint call
+useEffect(() => {
+  const q = consigneeQuery.trim();
+  if (q.length < 2) {
+    setConsigneeSuggestions([]);
+    return;
+  }
+
+  const t = setTimeout(async () => {
+    try {
+      setConsigneeLoading(true);
+      const res = await api.get<ConsigneeDTO[]>("/api/consignees/suggest", {
+        params: { companyId, q, limit: 10 },
+      });
+
+      setConsigneeSuggestions((res.data ?? []).map((c) => ({ id: c.id, label: c.name })));
+    } catch (e) {
+      setConsigneeSuggestions([]);
+      console.error("Consignee suggest failed:", e);
+    } finally {
+      setConsigneeLoading(false);
+    }
+  }, 250);
+
+  return () => clearTimeout(t);
+}, [consigneeQuery, companyId]);
+
+// Details endpoint call + autofill
+const loadConsigneeDetailsAndAutofill = async (id: number) => {
+  const res = await api.get<ConsigneeDTO>(`/api/consignees/${id}`, {
+    params: { companyId },
+  });
+
+  const dto = res.data;
+
+  const normalizedCountry = normalizeCountry(dto.country);
+  const normalizedProvince = normalizeProvince(dto.province ?? dto.state);
+
+  setCompany((c) => ({
+    ...c,
+    name: dto.name ?? c.name,
+    email: dto.email ?? c.email,
+    phone: dto.number ?? c.phone,
+    address1: dto.address ?? c.address1,
+    country: normalizedCountry || c.country,
+    province: normalizedProvince || c.province,
+    postalCode: dto.postalCode ?? c.postalCode,
+    website: dto.website ?? c.website,
+  }));
+};
+
+// Save Consignee
+const handleSaveConsignee = async () => {
+  try {
+    const dto = {
+      name: company.name,
+      address: company.address1,
+      city: "",
+      state: "",
+      province: company.province,
+      postalCode: company.postalCode,
+      country: company.country,   // will now be "Canada"/"USA"
+      email: company.email,
+      number: company.phone,
+    };
+
+    const res = await api.post("/api/consignees", dto, { params: { companyId } });
+
+    toast({ title: "Saved", description: `Consignee ID: ${res.data.id}` });
+  } catch (e: any) {
+    toast({ title: "Save failed", description: e?.message ?? "Error" });
+  }
+};
 
     /* ---------------------------------
       Contacts (dynamic list)
@@ -587,7 +720,7 @@ const confirmRoleNo = () => {
 
     <Button
       className="gap-2 rounded-lg bg-gradient-to-r from-sky-600 to-violet-600 text-white hover:brightness-110"
-      onClick={handleSave}
+      onClick={handleSaveConsignee}
     >
       <Save className="h-4 w-4" />
       Save
@@ -599,12 +732,38 @@ const confirmRoleNo = () => {
         <div className="grid md:grid-cols-2 gap-4">
           <div>
             <label className="text-sm font-medium text-gray-700">Company name</label>
-            <Input
-              placeholder="e.g., NorthStar Distribution Inc."
-              value={company.name}
-              onChange={(e) => updateCompany("name", e.target.value)}
-              className={fieldControlClass}
-            />
+           <AutocompleteInput
+  className="h-11 w-full rounded-xl border border-slate-200/70 bg-white/95 px-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:ring-sky-100"
+  value={
+    selectedConsignee
+      ? { id: selectedConsignee.id, label: selectedConsignee.label }
+      : { id: "", label: company.name }
+  }
+  suggestions={consigneeSuggestions}
+  placeholder={consigneeLoading ? "Searching..." : "Start typing consignee name..."}
+  onInputChange={(text: string) => {
+    setConsigneeQuery(text);
+    setSelectedConsignee(null);
+    updateCompany("name", text);
+  }}
+  onChange={async (item: SuggestionItem) => {
+    const id = Number(item.id);
+    setSelectedConsignee({ id, label: item.label });
+    updateCompany("name", item.label);
+
+    try {
+      await loadConsigneeDetailsAndAutofill(id);
+      toast({ title: "Consignee loaded", description: "Autofilled from existing consignee." });
+    } catch (e: any) {
+      toast({ title: "Could not load consignee", description: e?.message ?? "Try again." });
+    }
+  }}
+  onCreate={(name: string) => {
+    updateCompany("name", name);
+    toast({ title: "Not found", description: `Create new consignee "${name}" (Phase 2).` });
+  }}
+/>
+
           </div>
           <div>
             <label className="text-sm font-medium text-gray-700">Company phone</label>

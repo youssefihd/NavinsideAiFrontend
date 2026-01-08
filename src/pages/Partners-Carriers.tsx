@@ -1,6 +1,7 @@
       // src/pages/Partners-Carriers.tsx
-
-      import React, { useCallback, useMemo, useRef, useState } from "react";
+import api from "@/lib/axios";
+import AutocompleteInput from "@/components/common/AutocompleteInput";
+      import React, { useCallback, useMemo, useRef, useState ,useEffect} from "react";
       import { AnimatePresence, motion } from "framer-motion";
       import { Button } from "@/components/ui/button";
       import { Input } from "@/components/ui/input";
@@ -58,33 +59,44 @@
         uploadedAtISO: string;
       };
 
-      type Company = {
-        name: string;
-        phone: string;
-        address1: string;
-        address2?: string;
-        province: string;
-        postalCode: string;
-        country: string;
-        arContactName: string;
-        arEmail: string;
-        arPhone: string;
-        paymentTerms: string;
+     type CarrierForm = {
+  // carrier main fields
+  name: string;
+  phone: string;
+  email: string;
+  website: string;
+  address1: string;
+  address2?: string;
+  city: string;
+  province: string;
+  postalCode: string;
+  country: "Canada" | "USA" | "";
 
-        // Insurance
-        insurer: string;
-        policyNumber: string;
-        policyExpiry: string; // YYYY-MM-DD
-        cargoLiabilityAmount: string; // keep as string for now (formatting later)
+  // accounting (optional, if you want)
+  arContactName: string;
+  arEmail: string;
+  arPhone: string;
+  paymentTerms: string;
 
-        // Carrier identifiers
-        mcNumber: string;
-        USDOT: string;
-        equipmentTypes: string[]; // multi-select
+  // insurance
+  insurer: string;
+  policyNumber: string;
+  policyExpiry: string; // YYYY-MM-DD
+  cargoLiabilityAmount: string; // keep string in UI
+  cargoLiabilityCurrency: "USD" | "CAD";
 
-        // Docs
-        carrierDocs: CarrierDoc[];
-      };
+  // authority
+  mcNumber: string;
+  USDOT: string;
+
+  // equipment
+  equipmentIds: number[];        // ✅ what backend wants
+  equipmentTypes: string[];      // UI chips (optional display)
+
+  // docs
+  carrierDocs: CarrierDoc[];
+};
+
 
       type LoadRow = {
         id: string;
@@ -103,41 +115,50 @@
         text: string;
       };
 
-      type ClientFormSnapshot = {
-        company: Company;
-        contacts: Contact[];
-        rating: number;
-      };
+     type ClientFormSnapshot = {
+  company: CarrierForm; // (you can rename snapshot field too, but not required)
+  contacts: Contact[];
+  rating: number;
+};
 
-      const buildDefaultCompany = (): Company => ({
-        name: "",
-        phone: "",
-        address1: "",
-        address2: "",
-        province: "",
-        postalCode: "",
-        country: "Canada",
-        arContactName: "",
-        arEmail: "",
-        arPhone: "",
-        paymentTerms: "",
+const buildDefaultCompany = (): CarrierForm => ({
+  name: "",
+  phone: "",
+  email: "",
+  website: "",
+  address1: "",
+  address2: "",
+  city: "",
+  province: "",
+  postalCode: "",
+  country: "Canada",
 
-        insurer: "",
-        policyNumber: "",
-        policyExpiry: "",
-        cargoLiabilityAmount: "",
+  arContactName: "",
+  arEmail: "",
+  arPhone: "",
+  paymentTerms: "",
 
-        mcNumber: "",
-        USDOT: "",
-        equipmentTypes: [],
+  insurer: "",
+  policyNumber: "",
+  policyExpiry: "",
+  cargoLiabilityAmount: "",
+  cargoLiabilityCurrency: "USD",
 
-        carrierDocs: [],
-      });
+  mcNumber: "",
+  USDOT: "",
 
-      const buildBlankSearchCompany = (): Company => ({
-        ...buildDefaultCompany(),
-        country: "",
-      });
+  equipmentIds: [],
+  equipmentTypes: [],
+
+  carrierDocs: [],
+});
+
+const buildBlankSearchCompany = (): CarrierForm => ({
+  ...buildDefaultCompany(),
+  country: "",
+});
+
+
 
       const buildContact = (): Contact => ({
         id: uid("c"),
@@ -246,12 +267,23 @@
         /* ---------------------------------
           Company + A/R state
         ---------------------------------- */
-        const [company, setCompany] = useState<Company>(() => buildDefaultCompany());
+        const [company, setCompany] = useState<CarrierForm>(() => buildDefaultCompany());
+
 
         /* ---------------------------------
           Contacts (dynamic list)
         ---------------------------------- */
         const LANGUAGES = ["English", "Mandarin", "Spanish", "Arabic", "French", "Hindi"];
+        type EquipmentOption = { id: number; type: string };
+
+const [equipmentOptions, setEquipmentOptions] = useState<EquipmentOption[]>([]);
+useEffect(() => {
+  (async () => {
+    const res = await api.get("/api/equipments"); // <-- your endpoint
+    setEquipmentOptions(res.data); // expected: [{id:1,type:"Dry Van"}, ...]
+  })();
+}, []);
+
         const EQUIPMENT_OPTIONS = [
           "Dry Van",
           "Reefer",
@@ -275,9 +307,50 @@
         const languageFieldRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
         const [hoverShipper, setHoverShipper] = useState<string | null>(null);
         const [hoverConsignee, setHoverConsignee] = useState<string | null>(null);
-
+const companyId = localStorage.getItem("companyId") || "";
         // Docs sidebar
         const [docsSidebarOpen, setDocsSidebarOpen] = useState(false);
+const fetchCarriers = async (search?: string) => {
+  const res = await api.get("/api/carriers/search", {
+    params: { companyId, search: search?.trim() || "" },
+  });
+  return res.data; // CarrierDTO[]
+};
+const suggestCarriers = async (q: string) => {
+  const res = await api.get("/api/carriers/suggest", {
+    params: { companyId, q, limit: 10 },
+  });
+  return res.data; // CarrierDTO[]
+};
+type SuggestionItem = { id: string | number; label: string };
+
+const [selectedCarrier, setSelectedCarrier] = useState<SuggestionItem | null>(null);
+const [carrierQuery, setCarrierQuery] = useState("");
+const [carrierSuggestions, setCarrierSuggestions] = useState<SuggestionItem[]>([]);
+const [carrierLoading, setCarrierLoading] = useState(false);
+
+useEffect(() => {
+  const q = carrierQuery.trim();
+  if (!q) {
+    setCarrierSuggestions([]);
+    setCarrierLoading(false);
+    return;
+  }
+
+  const t = setTimeout(async () => {
+    try {
+      setCarrierLoading(true);
+      const list = await suggestCarriers(q); // <-- your function
+      setCarrierSuggestions(
+        (list || []).map((c: any) => ({ id: c.id, label: c.name }))
+      );
+    } finally {
+      setCarrierLoading(false);
+    }
+  }, 250);
+
+  return () => clearTimeout(t);
+}, [carrierQuery]);
 
         React.useEffect(() => {
           if (!activeLanguageContact) return;
@@ -377,9 +450,10 @@
         /* ---------------------------------
           Handlers
         ---------------------------------- */
-        const updateCompany = <K extends keyof Company>(key: K, val: Company[K]) => {
-          setCompany((c) => ({ ...c, [key]: val }));
-        };
+      const updateCompany = <K extends keyof CarrierForm>(key: K, val: CarrierForm[K]) => {
+  setCompany((c) => ({ ...c, [key]: val }));
+};
+
 
         const updateContact = <K extends keyof Contact>(
           idOrIndex: string | number,
@@ -417,21 +491,38 @@
           ]);
           setNewComment("");
         };
+const handleSaveCarrier = async () => {
+  try {
+    const dto = {
+      name: company.name,
+      mcNumber: company.mcNumber,
+      dotNumber: company.USDOT,
+      email: company.email,
+      phone: company.phone,
+      rating,
 
-        const handleSave = () => {
-          if (searchMode) {
-            toast({
-              title: "Search mode active",
-              description: "Submit or clear your search filters before saving carrier data.",
-            });
-            return;
-          }
-          console.log("Saving carrier...", { company, contacts, rating, comments });
-          toast({
-            title: "Draft saved",
-            description: "Carrier details stored locally (wire API next).",
-          });
-        };
+      insurer: company.insurer,
+      policyNumber: company.policyNumber,
+      policyExpiry: company.policyExpiry || null,
+
+      cargoLiabilityAmount:
+        company.cargoLiabilityAmount === "" ? null : Number(company.cargoLiabilityAmount),
+
+      cargoLiabilityCurrency: company.cargoLiabilityCurrency,
+
+      equipmentIds: company.equipmentIds, // ✅ send ids only
+    };
+
+    const res = await api.post("/api/carriers", dto, { params: { companyId } });
+    toast({ title: "Saved", description: `Carrier ID: ${res.data.id}` });
+  } catch (e: any) {
+    toast({
+      title: "Save failed",
+      description: e?.response?.data?.message ?? e?.message ?? "Error",
+    });
+  }
+};
+
 
         const companyHasFilters = useMemo(
           () =>
@@ -531,15 +622,17 @@
           setCompany((c) => ({ ...c, carrierDocs: c.carrierDocs.filter((d) => d.id !== docId) }));
         };
 
-        const toggleEquipment = (eq: string) => {
-          setCompany((c) => {
-            const exists = c.equipmentTypes.includes(eq);
-            return {
-              ...c,
-              equipmentTypes: exists ? c.equipmentTypes.filter((x) => x !== eq) : [...c.equipmentTypes, eq],
-            };
-          });
-        };
+const toggleEquipment = (eq: { id: number; type: string }) => {
+  setCompany((c) => {
+    const hasId = c.equipmentIds.includes(eq.id);
+
+    return {
+      ...c,
+      equipmentIds: hasId ? c.equipmentIds.filter((id) => id !== eq.id) : [...c.equipmentIds, eq.id],
+      equipmentTypes: hasId ? c.equipmentTypes.filter((t) => t !== eq.type) : [...c.equipmentTypes, eq.type],
+    };
+  });
+};
 
         const StaticStars = ({ value, size = 14 }: { value: number; size?: number }) => (
           <div className="flex items-center gap-0.5">
@@ -677,7 +770,7 @@
                       )}
                       <Button
                         className="gap-2 rounded-lg bg-gradient-to-r from-sky-600 to-violet-600 text-white hover:brightness-110"
-                        onClick={handleSave}
+                        onClick={handleSaveCarrier}
                       >
                         <Save className="h-4 w-4" />
                         Save
@@ -689,12 +782,40 @@
               <div className="grid md:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium text-gray-700">Company name</label>
-                  <Input
-                    placeholder="e.g., NorthStar Distribution Inc."
-                    value={company.name}
-                    onChange={(e) => updateCompany("name", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <div>
+  <AutocompleteInput
+    value={
+      selectedCarrier
+        ? { id: selectedCarrier.id, label: selectedCarrier.label }
+        : { id: "", label: company.name }
+    }
+    suggestions={carrierSuggestions}
+    placeholder={carrierLoading ? "Searching..." : "Start typing carrier name..."}
+    onInputChange={(text: string) => {
+      setCarrierQuery(text);
+      setSelectedCarrier(null);
+      updateCompany("name", text);
+    }}
+    onChange={async (item: SuggestionItem) => {
+      const id = Number(item.id);
+      setSelectedCarrier({ id, label: item.label });
+      updateCompany("name", item.label);
+
+      // Optional: load full carrier and autofill other fields
+      // const carrier = await api.get(`/api/carriers/${id}`, { params: { companyId } });
+      // updateCompany("mcNumber", carrier.data.mcNumber ?? "");
+      // updateCompany("USDOT", carrier.data.dotNumber ?? "");
+    }}
+    onCreate={(name: string) => {
+      updateCompany("name", name);
+      toast({
+        title: "Not found",
+        description: `Create new carrier "${name}" (Phase 2).`,
+      });
+    }}
+  />
+</div>
+
                 </div>
                 <div>
                   <label className="text-sm font-medium text-gray-700">Company phone</label>
@@ -803,8 +924,8 @@
                   <label className="text-sm font-medium text-gray-700">Company Email</label>
                   <Input
                     placeholder="e.g., support@navinside.ai"
-                    value={company.address1}
-                    onChange={(e) => updateCompany("address1", e.target.value)}
+                  value={company.email}
+onChange={(e) => updateCompany("email", e.target.value)}
                     className={fieldControlClass}
                   />
                 </div>
@@ -813,8 +934,8 @@
                   <label className="text-sm font-medium text-gray-700">Website</label>
                   <Input
                     placeholder="e.g., https://navinside.ai"
-                    value={company.address1}
-                    onChange={(e) => updateCompany("website", e.target.value)}
+                    value={company.website}
+onChange={(e) => updateCompany("website", e.target.value)}
                     className={fieldControlClass}
                   />
                 </div>
@@ -1138,32 +1259,30 @@
                       </div>
                     </div>
 
-                    <div>
-                      <label className="text-sm font-medium text-gray-700">Equipment Types</label>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {EQUIPMENT_OPTIONS.map((eq) => {
-                          const active = company.equipmentTypes.includes(eq);
-                          return (
-                            <button
-                              key={eq}
-                              type="button"
-                              onClick={() => toggleEquipment(eq)}
-                              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                                active
-                                  ? "border-emerald-200 bg-emerald-600 text-white"
-                                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                              }`}
-                            >
-                              {eq}
-                            </button>
-                          );
-                        })}
-                      </div>
+                 <div>
+  <label className="text-sm font-medium text-gray-700">Equipment Types</label>
 
-                      {!company.equipmentTypes.length && (
-                        <div className="mt-2 text-xs text-slate-500">Select at least one equipment type.</div>
-                      )}
-                    </div>
+  <div className="mt-2 flex flex-wrap gap-2">
+    {equipmentOptions.map((eq) => {
+      const active = company.equipmentIds.includes(eq.id);
+
+      return (
+        <button
+          key={eq.id}
+          type="button"
+          onClick={() => toggleEquipment(eq)}  // pass object
+          className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+            active
+              ? "border-emerald-200 bg-emerald-600 text-white"
+              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          {eq.type}
+        </button>
+      );
+    })}
+  </div>
+</div>
                   </CardContent>
                 </Card>
               </div>

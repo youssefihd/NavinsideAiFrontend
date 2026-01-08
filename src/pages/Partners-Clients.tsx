@@ -10,7 +10,8 @@
 //         sensible spacing, subtle glass accents to match the Partners shell.
 // INTEGRATION: Wire `handleSave` and `fetch` stubs to your Spring backend later.
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
+import api from "@/lib/axios";
 import { AnimatePresence, motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Eye, FileText, MapPin, Plus, Star, Save, Search, Truck } from "lucide-react";
+import AutocompleteInput from "@/components/common/AutocompleteInput";
 
 type Contact = {
   id: string;
@@ -50,6 +52,8 @@ type Contact = {
 type Company = {
   name: string;
   phone: string;
+  email: string;
+  website: string;
   address1: string;
   address2?: string;
   province: string;
@@ -59,12 +63,49 @@ type Company = {
   arEmail: string;
   arPhone: string;
   paymentTerms: string;
-  roles: {
-    shipper: boolean;
-    consignee: boolean;
-  };
+  roles: { shipper: boolean; consignee: boolean };
 };
 
+const buildDefaultCompany = (): Company => ({
+  name: "",
+  phone: "",
+  email: "",
+  website: "",
+  address1: "",
+  address2: "",
+  province: "",
+  postalCode: "",
+  country: "Canada",
+  arContactName: "",
+  arEmail: "",
+  arPhone: "",
+  paymentTerms: "",
+  roles: { shipper: false, consignee: false },
+});
+type ClientDTO = {
+  id: number;
+  name?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  email?: string;
+  phone?: string;
+  website?: string;
+};
+
+type SuggestionItem = { id: number; label: string };
+
+const normalizeCountry = (raw?: string | null): "Canada" | "USA" | "" => {
+  const v = (raw ?? "").trim().toUpperCase();
+  if (["CANADA", "CA"].includes(v)) return "Canada";
+  if (["USA", "US", "UNITED STATES", "UNITED STATES OF AMERICA"].includes(v)) return "USA";
+  return "";
+};
+
+const normalizeProvince = (raw?: string | null) => (raw ?? "").trim();
 type LoadRow = {
   id: string; // loadId
   shipper: string;
@@ -88,23 +129,6 @@ type ClientFormSnapshot = {
   rating: number;
 };
 
-const buildDefaultCompany = (): Company => ({
-  name: "",
-  phone: "",
-  address1: "",
-  address2: "",
-  province: "",
-  postalCode: "",
-  country: "Canada",
-  arContactName: "",
-  arEmail: "",
-  arPhone: "",
-  paymentTerms: "",
-  roles: {
-    shipper: false,
-    consignee: false,
-  },
-});
 
 const buildBlankSearchCompany = (): Company => ({
   ...buildDefaultCompany(),
@@ -219,6 +243,90 @@ export default function PartnersClients() {
     Company + A/R state
   ---------------------------------- */
   const [company, setCompany] = useState<Company>(() => buildDefaultCompany());
+const companyId = localStorage.getItem("companyId") || "";
+
+const [clientQuery, setClientQuery] = useState("");
+const [clientSuggestions, setClientSuggestions] = useState<SuggestionItem[]>([]);
+const [clientOpen, setClientOpen] = useState(false);
+const [clientLoading, setClientLoading] = useState(false);
+const [selectedClient, setSelectedClient] = useState<SuggestionItem | null>(null);
+
+useEffect(() => {
+  const q = clientQuery.trim();
+  if (!q) {
+    setClientSuggestions([]);
+    setClientLoading(false);
+    return;
+  }
+
+  const t = setTimeout(async () => {
+    try {
+      setClientLoading(true);
+      const list = await suggestClients(q); // <-- your function
+      setClientSuggestions(
+        (list || []).map((c: any) => ({ id: c.id, label: c.name }))
+      );
+    } finally {
+      setClientLoading(false);
+    }
+  }, 250);
+
+  return () => clearTimeout(t);
+}, [clientQuery]);
+
+useEffect(() => {
+  const q = clientQuery.trim();
+  if (!companyId || q.length < 1) {
+    setClientSuggestions([]);
+    return;
+  }
+
+  const t = setTimeout(async () => {
+    try {
+      setClientLoading(true);
+      const res = await api.get<ClientDTO[]>("/api/clients/suggest", {
+        params: { companyId, q, limit: 10 },
+      });
+
+      setClientSuggestions(
+        (res.data ?? [])
+          .filter((x) => x?.id != null)
+          .map((c) => ({ id: c.id!, label: c.name || "" }))
+          .filter((x) => x.label.trim().length > 0)
+      );
+      setClientOpen(true);
+    } catch {
+      setClientSuggestions([]);
+    } finally {
+      setClientLoading(false);
+    }
+  }, 250);
+
+  return () => clearTimeout(t);
+}, [clientQuery, companyId]);
+
+const loadClientDetailsAndAutofill = async (id: number) => {
+  if (!companyId) return;
+
+  const res = await api.get<ClientDTO>(`/api/clients/${id}`, { params: { companyId } });
+  const dto = res.data;
+
+  const normalizedCountry = normalizeCountry(dto.country);
+
+  setCompany((c) => ({
+    ...c,
+    name: dto.name ?? c.name,
+    phone: dto.phone ?? c.phone,
+    email: dto.email ?? c.email,
+    website: dto.website ?? c.website,
+    address1: dto.address ?? c.address1,
+    country: (normalizedCountry || c.country) as any,
+    province: normalizeProvince(dto.province ?? dto.state) || c.province,
+    postalCode: dto.postalCode ?? c.postalCode,
+  }));
+
+  setClientOpen(false);
+};
 
   /* ---------------------------------
     Contacts (dynamic list)
@@ -425,25 +533,28 @@ export default function PartnersClients() {
     ]);
     setNewComment("");
   };
+const handleSaveClient = async () => {
+  try {
+    const dto = {
+      name: company.name,
+      address: company.address1,
+      city: "",
+      state: "",
+      province: company.province,
+      postalCode: company.postalCode,
+      country: company.country, // "Canada" | "USA"
+      email: company.email,
+      phone: company.phone,     // (client uses phone, not number)
+      website: company.website,
+    };
 
-  const handleSave = () => {
-    if (searchMode) {
-      toast({
-        title: "Search mode active",
-        description:
-          "Submit or clear your search filters before saving client data.",
-      });
-      return;
-    }
-    // TODO: replace with actual API call to Spring backend
-    // POST /clients {company, contacts, rating, comments}
-    // show toast on success/fail (you have toast in project)
-    console.log("Saving client...", { company, contacts, rating, comments });
-    toast({
-      title: "Draft saved",
-      description: "Client details stored locally (wire API next).",
-    });
-  };
+    const res = await api.post("/api/clients", dto, { params: { companyId } });
+
+    toast({ title: "Saved", description: `Client ID: ${res.data.id}` });
+  } catch (e: any) {
+    toast({ title: "Save failed", description: e?.message ?? "Error" });
+  }
+};
 
   const companyHasFilters = useMemo(
     () =>
@@ -643,7 +754,7 @@ export default function PartnersClients() {
 
                 <Button
                   className="gap-2 rounded-lg bg-gradient-to-r from-sky-600 to-violet-600 text-white hover:brightness-110"
-                  onClick={handleSave}
+                  onClick={handleSaveClient}
                 >
                   <Save className="h-4 w-4" />
                   Save
@@ -653,15 +764,63 @@ export default function PartnersClients() {
 
             <CardContent className="space-y-6">
               <div className="grid md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Company name</label>
-                  <Input
-                    placeholder="e.g., NorthStar Distribution Inc."
-                    value={company.name}
-                    onChange={(e) => updateCompany("name", e.target.value)}
-                    className={fieldControlClass}
-                  />
-                </div>
+               <div className="relative">
+  <label className="text-sm font-medium text-gray-700">Company name</label>
+<div>
+  <AutocompleteInput
+    value={
+      selectedClient
+        ? { id: selectedClient.id, label: selectedClient.label }
+        : { id: "", label: clientForm.name } // or whatever state holds client name
+    }
+    suggestions={clientSuggestions}
+    placeholder={clientLoading ? "Searching..." : "Start typing client name..."}
+    onInputChange={(text: string) => {
+      setClientQuery(text);
+      setSelectedClient(null);
+      setClientForm((c) => ({ ...c, name: text })); // adjust to your client state
+    }}
+    onChange={async (item: SuggestionItem) => {
+      const id = Number(item.id);
+      setSelectedClient({ id, label: item.label });
+      setClientForm((c) => ({ ...c, name: item.label }));
+
+      // Optional: load client details and autofill
+      // await loadClientDetailsAndAutofill(id);
+    }}
+    onCreate={(name: string) => {
+      setClientForm((c) => ({ ...c, name }));
+      toast({
+        title: "Not found",
+        description: `Create new client "${name}" (Phase 2).`,
+      });
+    }}
+  />
+</div>
+
+
+  {clientOpen && (clientLoading || clientSuggestions.length > 0) && (
+    <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+      {clientLoading ? (
+        <div className="px-3 py-2 text-sm text-slate-500">Searching…</div>
+      ) : (
+        <div className="max-h-64 overflow-y-auto">
+          {clientSuggestions.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+              onClick={() => loadClientDetailsAndAutofill(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )}
+</div>
+
                 <div>
                   <label className="text-sm font-medium text-gray-700">Company phone</label>
                   <Input
@@ -766,24 +925,25 @@ export default function PartnersClients() {
                 </div>
 
                 <div>
-                  <label className="text-sm font-medium text-gray-700">Company Email</label>
-                  <Input
-                    placeholder="e.g., support@navinside.ai"
-                    value={company.address1}
-                    onChange={(e) => updateCompany("address1", e.target.value)}
-                    className={fieldControlClass}
-                  />
-                </div>
+  <label className="text-sm font-medium text-gray-700">Company Email</label>
+  <Input
+    placeholder="e.g., support@navinside.ai"
+    value={company.email}
+    onChange={(e) => updateCompany("email", e.target.value)}
+    className={fieldControlClass}
+  />
+</div>
 
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Website</label>
-                  <Input
-                    placeholder="e.g., https://navinside.ai"
-                    value={company.address1}
-                    onChange={(e) => updateCompany("website", e.target.value)}
-                    className={fieldControlClass}
-                  />
-                </div>
+<div>
+  <label className="text-sm font-medium text-gray-700">Website</label>
+  <Input
+    placeholder="e.g., https://navinside.ai"
+    value={company.website}
+    onChange={(e) => updateCompany("website", e.target.value)}
+    className={fieldControlClass}
+  />
+</div>
+
 
                 <div>
                   <label className="text-sm font-medium text-gray-700">
