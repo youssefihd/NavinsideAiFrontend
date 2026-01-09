@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-// Import CreateCompanyAccount so that tree‑shaking preloads the signup component
 
 /**
  * Login page for the Navinside AI platform.

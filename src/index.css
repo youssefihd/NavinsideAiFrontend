@@ -223,3 +223,883 @@ body[data-hide-chrome="true"] .mx-auto {
     background-position: 200% 0%;
   }
 }
+
+
+/* ============================
+   Load Confirmation: ONE-PAGE PRINT
+   ============================ */
+
+.lc-page {
+  background: #f8fafc;
+  padding: 12px;
+}
+
+.lc-actions {
+  max-width: 900px;
+  margin: 0 auto 10px auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lc-btn {
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-weight: 600;
+  font-size: 13px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background: #0ea5e9;
+  color: #fff;
+}
+.lc-btn-outline {
+  background: #fff;
+  color: #0f172a;
+  border-color: #e2e8f0;
+}
+
+.lc-doc {
+  max-width: 900px;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 14px;
+}
+
+.lc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 10px;
+}
+
+.lc-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lc-header-logo {
+  margin-left: 20px;
+}
+.lc-logo {
+  width: 150px;
+  height: 80px;
+  object-fit: contain;
+}
+
+.lc-brand-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 2.5%;
+  max-width: 1000px;
+}
+
+.lc-titleblock {
+  text-align: right;
+}
+.lc-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.1;
+}
+.lc-subtitle {
+  font-size: 12px;
+  color: #475569;
+  margin-top: 2px;
+}
+.lc-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #075985;
+  font-weight: 800;
+}
+
+.lc-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.lc-row {
+  display: grid;
+  gap: 10px;
+}
+.lc-row-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.lc-section {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.lc-section-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.lc-section-body {
+  display: grid;
+  gap: 8px;
+}
+
+.lc-fields {
+  display: grid;
+  gap: 8px 14px;
+}
+.lc-fields-1 {
+  grid-template-columns: 1fr;
+}
+.lc-fields-2 {
+  grid-template-columns: 1fr 1fr;
+}
+.lc-fields-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.lc-mini {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.lc-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+.lc-value {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.lc-total {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.lc-sign-line {
+  font-size: 12.5px;
+  color: #0f172a;
+  line-height: 1.35;
+}
+.lc-strong {
+  font-weight: 900;
+}
+
+.lc-sign-boxes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.lc-sign-box {
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.lc-signature-line {
+  height: 18px;
+  border-bottom: 2px solid #0f172a;
+  margin-top: 8px;
+}
+
+.lc-hint {
+  font-size: 10.5px;
+  color: #64748b;
+  margin-top: 6px;
+}
+
+.lc-footer {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+/* Responsive: stack the 2-col blocks on small screens */
+@media (max-width: 720px) {
+  .lc-row-2 {
+    grid-template-columns: 1fr;
+  }
+  .lc-fields-2 {
+    grid-template-columns: 1fr;
+  }
+  .lc-fields-3 {
+    grid-template-columns: 1fr;
+  }
+  .lc-titleblock {
+    text-align: left;
+  }
+}
+
+/* -------- PRINT: force one-page look -------- */
+@media print {
+  @page {
+    size: A4;
+    margin-top: 30mm;   /* 🔴 THIS controls distance from top of page */
+    margin-right: 12mm;
+    margin-bottom: 12mm;
+    margin-left: 12mm;
+  }
+
+
+  html, body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-hide {
+    display: none !important;
+  }
+
+  .lc-page {
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  .lc-doc {
+    max-width: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Keep everything together; avoid breaking inside sections */
+  .lc-section,
+  .lc-row,
+  .lc-header {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Slightly tighter print typography to ensure ONE page */
+  .lc-title { font-size: 17px !important; }
+  .lc-value { font-size: 12px !important; }
+  .lc-section { padding: 8px !important; }
+  .lc-grid { gap: 8px !important; }
+  .lc-row { gap: 8px !important; }
+}
+/* ============================
+   END Load Confirmation: ONE-PAGE PRINT
+   ============================ */
+
+
+
+/* ============================
+   Bill of Lading (BOL) - LC Typography + Template Layout (PRINT SAFE)
+   ============================ */
+
+.bol-page {
+  background: #f8fafc;
+  padding: 12px;
+}
+
+.bol-actions {
+  max-width: 980px;
+  margin: 0 auto 10px auto;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bol-doc {
+  max-width: 980px;
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 12px;
+}
+
+/* Header mirrors LC vibe */
+.bol-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 10px;
+}
+
+.bol-header-left {
+  padding-left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bol-header-right {
+  text-align: right;
+}
+
+.bol-h1 {
+  font-size: 18px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.1;
+}
+
+.bol-meta {
+  margin-top: 4px;
+  display: grid;
+  gap: 2px;
+}
+
+.bol-meta-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Boxes */
+.bol-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.bol-title {
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bol-body {
+  padding: 0;
+}
+
+.bol-pad {
+  padding: 10px;
+}
+
+/* Special instructions “empty writing” area */
+.bol-pad2 {
+  padding: 10px;
+}
+
+/* split inside a single Box into two columns */
+.bol-inner-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.bol-inner-col {
+  min-width: 0;
+}
+
+.bol-inner-divider {
+  border-left: 1px solid #e2e8f0;
+  padding-left: 12px;
+}
+
+.bol-strong {
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.bol-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+/* Layout grids */
+.bol-top-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 10px;
+}
+
+.bol-left-stack {
+  display: grid;
+  gap: 10px;
+  grid-auto-rows: 1fr; /* equal height rows for Ship From / Ship To */
+}
+
+/* Equal sizing for Ship From / Ship To */
+.bol-equal {
+  height: 100%;
+}
+.bol-left-stack .bol-equal .bol-box {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.bol-left-stack .bol-equal .bol-body {
+  flex: 1;
+}
+
+.bol-right-stack {
+  display: grid;
+  gap: 10px;
+  grid-auto-rows: auto;
+}
+
+/* Bill To + Special Instructions area (single definition, no duplicates) */
+.bol-mid-grid {
+  margin-top: 10px;
+  margin-bottom: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px; /* spacing BETWEEN the two boxes */
+}
+
+/* Special Instructions spans full width (if you wrap it in .bol-span-2) */
+.bol-span-2 {
+  grid-column: 1 / -1;
+}
+
+/* Rows / Columns helpers */
+.bol-rows {
+  padding-top: 5px;
+  display: grid;
+  gap: 8px;
+}
+
+/* Key/Value (LC typography) */
+.bol-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.bol-blank {
+  display: inline-block;
+  min-width: 120px;
+  border-bottom: 1px dashed #cbd5e1;
+  height: 12px;
+}
+
+/* Special instructions wrap */
+.bol-special {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+}
+.bol-special-wrap {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* Pickup/Delivery fields inside Ship From / Ship To */
+.bol-subrow {
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+  align-items: end;
+}
+.bol-subrow-4 {
+  grid-template-columns: 1.1fr 1fr 0.85fr 0.85fr;
+}
+
+/* Checkboxes */
+.bol-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bol-boxcheck {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+  flex: 0 0 auto;
+}
+
+.bol-boxcheck-checked {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+}
+
+.bol-check-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+  min-width: 0;
+}
+
+/* Freight terms */
+.bol-terms {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+/* Tables */
+.bol-table {
+  width: 100%;
+  display: grid;
+}
+
+.bol-tr {
+  display: grid;
+  grid-template-columns: 1.2fr 0.5fr 0.6fr 0.75fr 1.4fr;
+}
+
+.bol-th {
+  background: #f1f5f9;
+  font-weight: 900;
+  font-size: 11px;
+}
+
+.bol-tr > div {
+  padding: 7px 8px;
+  border-top: 1px solid #e2e8f0;
+  border-left: 1px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+
+  /* prevent tall rows */
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.bol-tr > div:first-child {
+  border-left: 0;
+}
+
+.bol-empty {
+  color: transparent;
+}
+
+.bol-total {
+  background: #f8fafc;
+}
+
+.bol-more > div {
+  font-size: 11.5px;
+}
+
+/* Bottom area */
+.bol-bottom {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 10px;
+}
+
+.bol-legal {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.bol-legal-block {
+  margin-top: 10px;
+}
+
+.bol-legal-text {
+  font-size: 10.8px;
+  font-weight: 750;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+/* Trailer loaded / freight counted */
+.bol-minichecks {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.bol-mini-title {
+  font-size: 11px;
+  font-weight: 900;
+  color: #0f172a;
+  margin-bottom: 6px;
+  padding-top: 0.5%;
+}
+
+.bol-mini-grid {
+  padding-top: 2%;
+  display: grid;
+  gap: 8px;
+}
+
+/* Right-half note in Third Party box */
+.bol-note {
+  line-height: 1.25;
+}
+
+/* Dedicated blank area for handwriting / long instructions */
+.bol-instructions-space {
+  min-height: 6px;      /* adjust as you like */
+  border-radius: 10px;
+}
+
+/* Print: shrink the blank area a bit to protect the 1-page rule */
+@media print {
+  .bol-instructions-space {
+    min-height: 52px !important;
+  }
+}
+
+/* Signatures */
+.bol-sign {
+  margin-top: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.bol-sign-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+
+.bol-sign-cell {
+  min-height: 64px;
+}
+
+.bol-line {
+  margin-top: 10px;
+  border-bottom: 2px solid #0f172a;
+  height: 18px;
+}
+
+.bol-date-label {
+  margin-top: 8px;
+}
+
+.bol-line-date {
+  margin-top: 6px;
+  border-bottom-width: 1px;
+  height: 14px;
+}
+
+/* Footer */
+.bol-footer {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 10.5px;
+  color: #64748b;
+  font-weight: 700;
+}
+
+/* ✅ Responsive MUST be screen-only (this was breaking print and causing 3 pages) */
+@media screen and (max-width: 860px) {
+  .bol-top-grid,
+  .bol-mid-grid,
+  .bol-bottom {
+    grid-template-columns: 1fr;
+  }
+
+  .bol-header-right {
+    text-align: left;
+  }
+
+  .bol-meta-row {
+    justify-content: flex-start;
+  }
+
+  .bol-subrow-4 {
+    grid-template-columns: 1fr;
+  }
+
+  .bol-terms {
+    grid-template-columns: 1fr;
+  }
+
+  .bol-tr > div {
+    white-space: normal;
+  }
+}
+
+/* Print control */
+@media print {
+  @page {
+    size: A4;
+    margin-top: 10mm;
+    margin-right: 10mm;
+    margin-bottom: 10mm;
+    margin-left: 10mm;
+  }
+
+  html, body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-hide {
+    display: none !important;
+  }
+
+  .bol-page {
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  .bol-doc {
+    max-width: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* ✅ Force the “browser mobile layout” NOT to happen in print */
+  .bol-top-grid {
+    grid-template-columns: 1.15fr 0.85fr !important;
+    gap: 8px !important;
+  }
+  .bol-mid-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px !important;
+  }
+  .bol-bottom {
+    grid-template-columns: 1.25fr 0.75fr !important;
+    gap: 8px !important;
+  }
+  .bol-terms {
+    grid-template-columns: 1fr 1fr 1fr !important;
+  }
+
+  /* Avoid breaking inside key blocks */
+   .bol-box,
+  .bol-header,
+  .bol-top-grid,
+  .bol-mid-grid,
+  .bol-bottom {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+
+
+
+  /* =========================
+     PRINT TIGHTEN (one-page guarantee)
+     ========================= */
+
+  /* Reduce overall vertical rhythm */
+  .bol-header { margin-bottom: 6px !important; padding-bottom: 6px !important; }
+  .bol-top-grid { gap: 8px !important; }
+  .bol-mid-grid { margin-top: 6px !important; margin-bottom: 6px !important; gap: 8px !important; }
+  .bol-bottom { margin-top: 6px !important; gap: 8px !important; }
+  .bol-sign { margin-top: 6px !important; }
+  .bol-footer { margin-top: 4px !important; }
+
+  /* Typography + padding compact */
+  .bol-h1 { font-size: 16px !important; }
+  .bol-title { padding: 5px 8px !important; font-size: 11px !important; }
+  .bol-pad, .bol-pad2 { padding: 7px !important; }
+
+  /* Legal blocks are tall: shrink aggressively */
+  .bol-legal { padding: 7px !important; }
+  .bol-legal-block { margin-top: 6px !important; }
+  .bol-legal-text { font-size: 9.6px !important; line-height: 1.18 !important; }
+
+  /* Minichecks is currently padding:20px in screen css — kill that in print */
+  .bol-minichecks { padding: 8px !important; }
+  .bol-mini-title { margin-bottom: 4px !important; padding-top: 0 !important; }
+  .bol-mini-grid { padding-top: 0 !important; gap: 6px !important; }
+
+  /* Reduce checkbox footprint */
+  .bol-check { gap: 6px !important; }
+  .bol-boxcheck { width: 14px !important; height: 14px !important; font-size: 11px !important; }
+
+  /* Table compression (this is what forces page 2) */
+  .bol-tr > div {
+    padding: 5px 5px !important;
+    font-size: 10.6px !important;
+    line-height: 1.05 !important;
+    white-space: nowrap !important;
+  }
+  .bol-th { font-size: 10px !important; }
+
+  /* compact signatures (and pull up so it doesn't jump to page 2) */
+  .bol-sign {
+    padding: 6px !important;
+    margin-top: 4px !important;
+    page-break-before: auto !important;
+    break-before: auto !important;
+  }
+
+  .bol-sign-grid-3 { gap: 8px !important; }
+
+  .bol-sign-cell { min-height: 42px !important; }
+
+  .bol-line {
+    margin-top: 6px !important;
+    height: 12px !important;
+  }
+
+  .bol-date-label { margin-top: 4px !important; }
+
+  .bol-line-date {
+    margin-top: 3px !important;
+    height: 10px !important;
+  }
+
+  /* This is the "stick to previous section" trick */
+  .bol-sign {
+    margin-bottom: 0 !important;
+  }
+
+
+  /* Special instructions blank area — don’t waste vertical space in print */
+  .bol-instructions-space { min-height: 44px !important; }
+
+  #bol-print-root {
+    transform: scale(0.83);
+    transform-origin: top left;
+    width: calc(100% / 0.83);
+  }
+}
+
+/* ============================
+   END Bill of Lading (BOL) - Print First
+   ============================ */

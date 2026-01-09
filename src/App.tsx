@@ -39,6 +39,7 @@ import Accounting from "./pages/Accounting";
 import ClientAccount from "./pages/ClientAccount";
 import CarrierInvoice from "./pages/CarrierInvoice";
 import ChecklistViewPage from "./pages/ChecklistViewPage";
+import LoadConfirmation from "./pages/LoadConfirmation";
 
 // ✅ Make sure this file exists and default-exports the component
 import CreateUpdateClient from "./pages/CreateUpdateClient";
@@ -46,6 +47,8 @@ import CreateUpdateClient from "./pages/CreateUpdateClient";
 import "primereact/resources/themes/lara-light-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
+import BillofLading from "./pages/BillOfLading.tsx";
+
 
 function AuthHandler({ onReady }: { onReady: () => void }) {
   const { instance } = useMsal();
@@ -108,7 +111,7 @@ const App = () => {
           {ready && (
             <BrowserRouter basename={basename}>
               <Routes>
-                <Route path="/login" element={<Login />} />
+              <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
               <Route path="/signup2" element={<Signup2 />} />
               <Route path="/SignupConfirmation" element={<SignupConfirmation />} />
@@ -121,6 +124,8 @@ const App = () => {
                 <Route path="/loads" element={<MainLayout><Loads /></MainLayout>} />
                 <Route path="/loads/create" element={<MainLayout><CreateLoad /></MainLayout>} />
                 <Route path="/loads/update/:id" element={<MainLayout><CreateLoad /></MainLayout>} />
+                <Route path="/loadconfirmation" element={<LoadConfirmation />} />
+                <Route path="/billoflading" element={<BillofLading />} />
 
                 {/* Clients */}
                 <Route path="/clients" element={<MainLayout><Clients /></MainLayout>} />

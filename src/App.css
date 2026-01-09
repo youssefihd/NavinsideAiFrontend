@@ -41,3 +41,271 @@
   color: #888;
 }
 
+/* ============================
+   Load Confirmation: ONE-PAGE PRINT
+   ============================ */
+
+.lc-page {
+  background: #f8fafc;
+  padding: 12px;
+}
+
+.lc-actions {
+  max-width: 900px;
+  margin: 0 auto 10px auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lc-btn {
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-weight: 600;
+  font-size: 13px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background: #0ea5e9;
+  color: #fff;
+}
+.lc-btn-outline {
+  background: #fff;
+  color: #0f172a;
+  border-color: #e2e8f0;
+}
+
+.lc-doc {
+  max-width: 900px;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 14px;
+}
+
+.lc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 10px;
+}
+
+.lc-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.lc-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+.lc-brand-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lc-titleblock {
+  text-align: right;
+}
+.lc-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.1;
+}
+.lc-subtitle {
+  font-size: 12px;
+  color: #475569;
+  margin-top: 2px;
+}
+.lc-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #075985;
+  font-weight: 800;
+}
+
+.lc-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.lc-row {
+  display: grid;
+  gap: 10px;
+}
+.lc-row-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.lc-section {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.lc-section-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.lc-section-body {
+  display: grid;
+  gap: 8px;
+}
+
+.lc-fields {
+  display: grid;
+  gap: 8px 14px;
+}
+.lc-fields-1 {
+  grid-template-columns: 1fr;
+}
+.lc-fields-2 {
+  grid-template-columns: 1fr 1fr;
+}
+.lc-fields-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.lc-mini {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.lc-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+.lc-value {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.lc-total {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.lc-sign-line {
+  font-size: 12.5px;
+  color: #0f172a;
+  line-height: 1.35;
+}
+.lc-strong {
+  font-weight: 900;
+}
+
+.lc-sign-boxes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.lc-sign-box {
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.lc-signature-line {
+  height: 18px;
+  border-bottom: 2px solid #0f172a;
+  margin-top: 8px;
+}
+
+.lc-hint {
+  font-size: 10.5px;
+  color: #64748b;
+  margin-top: 6px;
+}
+
+.lc-footer {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+/* Responsive: stack the 2-col blocks on small screens */
+@media (max-width: 720px) {
+  .lc-row-2 {
+    grid-template-columns: 1fr;
+  }
+  .lc-fields-2 {
+    grid-template-columns: 1fr;
+  }
+  .lc-fields-3 {
+    grid-template-columns: 1fr;
+  }
+  .lc-titleblock {
+    text-align: left;
+  }
+}
+
+/* -------- PRINT: force one-page look -------- */
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  html, body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-hide {
+    display: none !important;
+  }
+
+  .lc-page {
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  .lc-doc {
+    max-width: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Keep everything together; avoid breaking inside sections */
+  .lc-section,
+  .lc-row,
+  .lc-header {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Slightly tighter print typography to ensure ONE page */
+  .lc-title { font-size: 17px !important; }
+  .lc-value { font-size: 12px !important; }
+  .lc-section { padding: 8px !important; }
+  .lc-grid { gap: 8px !important; }
+  .lc-row { gap: 8px !important; }
+}
