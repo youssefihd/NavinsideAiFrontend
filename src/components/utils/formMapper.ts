@@ -8,35 +8,52 @@ export default function mapLoadToForm(load: any): any {
     purchaseOrder: load.purchaseOrder || "",
     
     // Client
-    clientId: load.client?.id || null,
-    
-    // Shipper (pickup)
-    shipperId: load.pickup?.id || null,
-    shipperCompanyName: load.pickup?.companyName || load.pickup?.name || "",
-    shipperContact: load.pickup?.contact || "",
-    shipperEmail: load.pickup?.email || "",
-    shipperPhoneNumber: load.pickup?.phoneNumber || load.pickup?.number || "",
-    shipperAddress: load.pickup?.address || "",
-    shipperCity: load.pickup?.city || "",
-    shipperPostalCode: load.pickup?.postalCode || "",
-    shipperProvince: load.pickup?.province || "",
-    shipperCountry: load.pickup?.country || "",
-    
-    // Consignee (delivery)
-    consigneeId: load.delivery?.id || null,
-    consigneeCompanyName: load.delivery?.companyName || load.delivery?.name || "",
-    consigneeContact: load.delivery?.contact || "",
-    consigneeEmail: load.delivery?.email || "",
-    consigneePhoneNumber: load.delivery?.phoneNumber || load.delivery?.number || "",
-    consigneeAddress: load.delivery?.address || "",
-    consigneeCity: load.delivery?.city || "",
-    consigneePostalCode: load.delivery?.postalCode || "",
-    consigneeProvince: load.delivery?.province || "",
-    consigneeCountry: load.delivery?.country || "",
-    
-    // Equipment
-    equipmentIds: (load.equipments || []).map((e: any) => e.id),
-    
+       // Money
+    price: String(load.price ?? "0"),
+    cost: String(load.cost ?? "0"),
+    totalPrice: String(load.totalPrice ?? "0"),
+    totalCost: String(load.totalCost ?? "0"),
+    profit: String(load.profit ?? "0"),
+    profitPourcentage: String(load.profitPourcentage ?? "0"),
+
+    // ✅ Client (IMPORTANT)
+    clientId: load.clientId ?? null,
+    clientName: load.clientCompanyName ?? "",   // ✅ FIX (backend uses clientCompanyName)
+
+    // ✅ Shipper
+    shipperId: load.shipperId ?? null,
+    shipperCompanyName: load.shipperCompanyName ?? "",
+    shipperContact: load.shipperContact ?? "",
+    shipperEmail: load.shipperEmail ?? "",
+    shipperPhoneNumber: load.shipperPhoneNumber ?? "",
+    shipperAddress: load.shipperAddress ?? "",
+    shipperCity: load.shipperCity ?? "",
+    shipperPostalCode: load.shipperPostalCode ?? "",
+    shipperProvince: load.shipperProvince ?? "",
+    shipperCountry: load.shipperCountry ?? "",
+
+    // ✅ Consignee
+    consigneeId: load.consigneeId ?? null,
+    consigneeCompanyName: load.consigneeCompanyName ?? "",
+    consigneeContact: load.consigneeContact ?? "",
+    consigneeEmail: load.consigneeEmail ?? "",
+    consigneePhoneNumber: load.consigneePhoneNumber ?? "",
+    consigneeAddress: load.consigneeAddress ?? "",
+    consigneeCity: load.consigneeCity ?? "",
+    consigneePostalCode: load.consigneePostalCode ?? "",
+    consigneeProvince: load.consigneeProvince ?? "",
+    consigneeCountry: load.consigneeCountry ?? "",
+
+    // ✅ Carrier
+    carrierId: load.carrierId ?? null,
+    carrierCompanyName: load.carrierCompanyName ?? "",
+    carrierDispatcher: load.carrierDispatcher ?? "",
+    carrierEmail: load.carrierEmail ?? "",
+    carrierAddress: load.carrierAddress ?? "",
+    carrierCompanyNumber: load.carrierCompanyNumber ?? "",
+
+    // ✅ Equipment
+    equipmentIds: Array.isArray(load.equipmentIds) ? load.equipmentIds : [],
     // Load meta
     type: load.type || "",
     loadType: load.loadType || "",
@@ -54,21 +71,6 @@ export default function mapLoadToForm(load: any): any {
     startReceivingHours: load.startReceivingHours || "",
     endReceivingHours: load.endReceivingHours || "",
     
-    // Money
-    price: String(load.price || 0),
-    cost: String(load.cost || 0),
-    totalPrice: String(load.totalPrice || 0),
-    totalCost: String(load.totalCost || 0),
-    profit: String(load.profit || 0),
-    profitPourcentage: String(load.profitPourcentage || 0),
-    
-    // Carrier
-    carrierId: load.carrier?.id || null,
-    carrierCompanyName: load.carrier?.companyName || load.carrier?.name || "",
-    carrierDispatcher: load.carrier?.dispatcher || "",
-    carrierEmail: load.carrier?.email || "",
-    carrierAddress: load.carrier?.address || "",
-    carrierCompanyNumber: load.carrier?.companyNumber || "",
     
     // Assignments
     dispatcherId: load.dispatcher?.id || null,

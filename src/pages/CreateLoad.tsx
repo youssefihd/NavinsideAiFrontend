@@ -910,6 +910,42 @@ useEffect(() => {
       .then((res) => setUpdates(res.data))
       .catch(() => toast({ title: t("error"), description: t("error_loading") }));
   }, [id, t]);
+const [clientSearchTerm, setClientSearchTerm] = useState("");
+const [isLoadingClients, setIsLoadingClients] = useState(false);
+useEffect(() => {
+  const companyId = localStorage.getItem("companyId");
+  if (!companyId) return;
+
+  api.get(`/api/clients`, { params: { companyId } })
+    .then((res) => setClients(res.data || []))
+    .catch((err) => console.error("Failed to fetch clients", err));
+}, []);
+useEffect(() => {
+  const companyId = localStorage.getItem("companyId");
+  if (!companyId) return;
+
+  const fetchClients = async () => {
+    setIsLoadingClients(true);
+    try {
+      const res = await api.get(`/api/clients/suggest`, {
+        params: {
+          companyId,
+          q: clientSearchTerm.trim() || "",
+          search: clientSearchTerm.trim() || undefined,
+        },
+      });
+      setClients(res.data || []);
+    } catch (err) {
+      console.error("Failed to fetch clients", err);
+      setClients([]);
+    } finally {
+      setIsLoadingClients(false);
+    }
+  };
+
+  const t = setTimeout(fetchClients, 300);
+  return () => clearTimeout(t);
+}, [clientSearchTerm]);
 
   /* ---------------------------------
      Handlers
@@ -993,40 +1029,16 @@ const saveCharges = async () => {
     }
   };
 
-  const downloadPdf = async () => {
-    if (!id) return;
-    try {
-      const response = await api.get(`/pdf/loadconfirmation/${id}`, { responseType: "blob" });
-      const blob = new Blob([response.data], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `LoadConfirmation_${id}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      toast({ title: t("error"), description: t("download_load_confirmation") });
-    }
-  };
+ const downloadPdf = () => {
+  if (!id) return;
+  window.open(`/print/load-confirmation/${id}`, "_blank", "noopener,noreferrer");
+};
+
+
 
   const downloadBillOfLading = async () => {
     if (!id) return;
-    try {
-      const response = await api.get(`/pdf/billoflading/${id}`, { responseType: "blob" });
-      const blob = new Blob([response.data], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `BillOfLading_${id}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      toast({ title: t("error"), description: t("download_bol") });
-    }
+  window.open(`/billoflading/${id}`, "_blank", "noopener,noreferrer");
   };
 
   const viewInvoice = async () => {
@@ -1698,15 +1710,24 @@ useEffect(() => {
           {/* Client */}
           <div>
           
-         <AutocompleteInput
+<AutocompleteInput
   label={t("client")}
-  suggestions={clients.map(c => ({ id: c.id, label: c.companyName }))}
+  suggestions={clients.map((c) => ({
+    id: c.id,
+    label: c.name, // ✅ FIX
+  }))}
   value={
     form.clientId
-      ? { id: form.clientId, label: clients.find(c => c.id === form.clientId)?.companyName || form.clientName }
-      : (form.clientName ? { id: null, label: form.clientName } : null)
+      ? {
+          id: form.clientId,
+          label: clients.find((c) => c.id === form.clientId)?.name || form.clientName,
+        }
+      : form.clientName
+      ? { id: null, label: form.clientName }
+      : null
   }
   onInputChange={(text) => {
+    setClientSearchTerm(text);
     updateForm((p: AnyObj) => ({
       ...p,
       clientId: null,
@@ -1714,11 +1735,11 @@ useEffect(() => {
     }));
   }}
   onChange={(val) => {
-    const selected = clients.find(c => c.id === val?.id);
+    const selected = clients.find((c) => c.id === val?.id);
     updateForm((p: AnyObj) => ({
       ...p,
       clientId: selected?.id ?? null,
-      clientName: selected?.companyName ?? (val?.label ?? p.clientName),
+      clientName: selected?.name ?? (val?.label ?? p.clientName), // ✅ FIX
     }));
   }}
 />
@@ -2333,11 +2354,18 @@ useEffect(() => {
             <SectionCard title={t("shipper")}>
               <AutocompleteInput
                 label={t("companyName")}
-                value={
-                  form.shipperId
-                    ? { id: form.shipperId, label: shippers.find((s) => s.id === form.shipperId)?.companyName }
-                    : { id: null, label: form.shipperCompanyName }
-                }
+              value={
+  form.shipperId
+    ? {
+        id: form.shipperId,
+        label:
+          shippers.find((s) => s.id === form.shipperId)?.companyName
+          || form.shipperCompanyName
+          || "",
+      }
+    : { id: null, label: form.shipperCompanyName || "" }
+}
+
                 suggestions={shippers.map((s) => ({ id: s.id, label: s.companyName }))}
                 onInputChange={(text) => {
                   if (text.trim() === "") {
@@ -2557,8 +2585,17 @@ useEffect(() => {
                     updateForm((p: AnyObj) => ({ ...p, consigneeCompanyName: text, consigneeId: null }));
                   }
                 }}
-                value={selectedConsignee ? { id: selectedConsignee.id, label: selectedConsignee.companyName } : null}
-                onChange={(val) => {
+value={
+  form.consigneeId
+    ? {
+        id: form.consigneeId,
+        label:
+          selectedConsignee?.companyName
+          || form.consigneeCompanyName
+          || "",
+      }
+    : (form.consigneeCompanyName ? { id: null, label: form.consigneeCompanyName } : null)
+}                onChange={(val) => {
                   const c = consignees.find((x) => x.id === val?.id);
                   if (c) {
                     updateForm((p: AnyObj) => ({
