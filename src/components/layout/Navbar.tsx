@@ -31,14 +31,14 @@ interface UserProfile {
   email: string;
   firstName?: string;
   lastName?: string;
-  profilePicture?: string;
+  avatarBase64?: string;
   direct?: string;
-  dateOfBirth?: string;
-  address1?: string;
+  dob?: string;
+  address?: string;
   city?: string;
-  province?: string; // province/state code
-  postalCode?: string;
-  country?: CountryCode;
+  region?: string; // province/state code
+  zip?: string;
+  country?: string;
 }
 
 /* -----------------------------
@@ -230,8 +230,8 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
           title="Open profile"
         >
           <Avatar className="h-9 w-9">
-            {user.profilePicture ? (
-              <AvatarImage src={user.profilePicture} alt={user.username} />
+            {user.avatarBase64 ? (
+              <AvatarImage src={user.avatarBase64} alt={user.username} />
             ) : (
               <AvatarFallback className="bg-logistics-100 text-logistics-700">
                 {initials}
@@ -280,8 +280,8 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 title="Click or drag a photo to upload"
               >
                 <Avatar className="h-16 w-16 ring-1 ring-sky-200">
-                  {form.profilePicture ? (
-                    <AvatarImage src={form.profilePicture} alt={form.username} />
+                  {form.avatarBase64 ? (
+                    <AvatarImage src={form.avatarBase64} alt={form.username} />
                   ) : (
                     <AvatarFallback className="bg-logistics-100 text-logistics-700 text-lg">
                       {initials}
@@ -373,13 +373,13 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                       className={`w-full justify-start text-left font-normal ${!form.dateOfBirth ? "text-gray-400" : ""}`}
                     >
                       <CalendarIcon className="mr-2 h-4 w-4 opacity-70" />
-                      {form.dateOfBirth ? format(new Date(form.dateOfBirth), "PPP") : "Select date"}
+                      {form.dob ? format(new Date(form.dob), "PPP") : "Select date"}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start">
                     <Calendar
                       mode="single"
-                      selected={form.dateOfBirth ? new Date(form.dateOfBirth) : undefined}
+                      selected={form.dob ? new Date(form.dob) : undefined}
                       onSelect={(date) => {
                         if (date && !isAfter(date, new Date())) {
                           setForm((prev) => ({
@@ -400,8 +400,8 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 <Label>Address 1</Label>
                 <Input
                   placeholder="Eg: 123 Ocean Ave"
-                  value={form.address1 || ""}
-                  onChange={handleChange("address1")}
+                  value={form.address || ""}
+                  onChange={handleChange("address")}
                   className="placeholder:text-gray-400"
                 />
               </div>
@@ -434,7 +434,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
               <div className="space-y-1.5">
                 <Label>{form.country === "USA" ? "State" : "Province"}</Label>
                 <Select
-                  value={form.province || ""}
+                  value={form.region || ""}
                   onValueChange={onProvinceChange}
                   disabled={!form.country}
                 >
@@ -455,8 +455,8 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 <Label>Postal Code</Label>
                 <Input
                   placeholder="Eg: H3Z 2Y7"
-                  value={form.postalCode || ""}
-                  onChange={handleChange("postalCode")}
+                  value={form.zip || ""}
+                  onChange={handleChange("zip")}
                   className="placeholder:text-gray-400"
                 />
               </div>

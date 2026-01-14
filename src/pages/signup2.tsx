@@ -5,7 +5,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
+import { fileToBase64 } from "@/lib/fileToBase64";
+import axios from "@/lib/axios";
 /**
  * Signup step 2 – User information (FRONTEND ONLY)
  *
@@ -153,61 +154,91 @@ export default function Signup2() {
   };
 
   const handleSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!companyInfo) return;
+  e.preventDefault();
+  if (!companyInfo) return;
 
-    if (form.password !== form.confirmPassword) {
-      toast({
-        title: "Password mismatch",
-        description: "Passwords do not match. Please try again.",
-        variant: "destructive",
-      });
-      return;
+  if (form.password !== form.confirmPassword) {
+    toast({
+      title: "Password mismatch",
+      description: "Passwords do not match. Please try again.",
+      variant: "destructive",
+    });
+    return;
+  }
+
+  try {
+    let avatarBase64: string | null = null;
+    if (avatar) {
+      avatarBase64 = await fileToBase64(avatar);
     }
 
-    try {
-      // Convert avatar to base64 so it can be sent later when backend is ready
-      let avatarBase64: string | null = null;
-      if (avatar) {
-        avatarBase64 = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => resolve("");
-          reader.readAsDataURL(avatar);
-        });
-        if (!avatarBase64) avatarBase64 = null;
-      }
+    // split fullName => firstName / lastName (simple version)
+    const parts = form.fullName.trim().split(" ");
+    const firstName = parts[0] ?? "";
+    const lastName = parts.slice(1).join(" ") ?? "";
 
-      const payload = {
-        ...companyInfo,
-        ...form,
-        avatar: avatarBase64,
-        submittedAt: new Date().toISOString(),
-      };
+    const payload = {
+      company: companyInfo,
+      user: {
+        username: form.username,
+        email: form.userEmail,
+        password: form.password,
+        firstName,
+        lastName,
 
-      localStorage.setItem("signupApplicationDraft", JSON.stringify(payload));
-      localStorage.removeItem("signupCompanyInfo");
+        phone: form.userPhone,
+        position: form.position,
+        address: form.userAddress,
+        city: form.userCity,
+        region: form.userRegion,
+        zip: form.userZip,
+        country: form.userCountry,
+        dob: form.userDOB || null,
 
-      toast({
-        title: "Application saved",
-        description: "We’ll review it and get back to you soon.",
-      });
+        avatarBase64, // ✅
+      },
+    };
 
-      navigate("/signupconfirmation");
-    } catch {
-      toast({
-        title: "Unable to continue",
-        description: "An error occurred while saving your application.",
-        variant: "destructive",
-      });
+    // ✅ call backend
+    const res = await axios.post("/api/auth/company-signup", payload);
+
+    // assuming backend returns { access_token, token_type, expires_in, companyId, userId }
+    const token = res.data?.access_token;
+    if (!token) {
+      throw new Error("Token missing from response");
     }
-  };
 
+    // ✅ clear drafts, keep only token
+    localStorage.removeItem("signupCompanyInfo");
+    localStorage.removeItem("signupApplicationDraft"); // if you used it before
+    localStorage.setItem("token", token);
+    localStorage.setItem("companyId", res.data?.companyId ?? "");
+    localStorage.setItem("userId", res.data?.userId ?? "");
+
+    toast({
+      title: "Account created",
+      description: "You are now logged in.",
+    });
+
+    navigate("/"); // or wherever your app lands after login
+  } catch (err: any) {
+    toast({
+      title: "Signup failed",
+      description:
+        err?.response?.data?.error ||
+        err?.response?.data?.message ||
+        err?.message ||
+        "Something went wrong.",
+      variant: "destructive",
+    });
+  }
+};
   return (
     <div
       className="min-h-screen bg-cover bg-center relative"
       style={{ backgroundImage: "url('/logistics-bg.png')" }}
     >
+      
       <div className="absolute inset-0 bg-black/60" />
       <div className="relative z-10 flex items-center justify-center min-h-screen px-4">
         <Card className="w-full max-w-3xl shadow-2xl backdrop-blur-lg bg-white/35 dark:bg-gray-800/40 ring-1 ring-white/10 border-none">
@@ -215,9 +246,10 @@ export default function Signup2() {
             <h2 className="text-3xl font-bold text-center text-gray-800 dark:text-gray-100">
               User Information
             </h2>
-
+             <form onSubmit={handleSignup} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-center">
               <div className="sm:col-span-2 space-y-4">
+               
                 <div>
                   <Label htmlFor="fullName">Full Name</Label>
                   <Input
@@ -270,8 +302,6 @@ export default function Signup2() {
                 />
               </div>
             </div>
-
-            <form onSubmit={handleSignup} className="space-y-6">
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div>
@@ -429,15 +459,14 @@ export default function Signup2() {
                   />
                 </div>
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Button
-                  type="submit"
-                  className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50"
-                  onClick={() => navigate("/signupconfirmation")}
-                >
-                  Create Account
-                </Button>
+  <Button
+    type="submit"
+    className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50"
+  >
+    Create Account
+  </Button>
+
                 <Button
                   type="button"
                   variant="outline"
@@ -446,11 +475,13 @@ export default function Signup2() {
                 >
                   Back
                 </Button>
+                
               </div>
-            </form>
+                </form>
           </CardContent>
         </Card>
       </div>
     </div>
+  
   );
 }
