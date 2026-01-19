@@ -1572,6 +1572,8 @@ additionalCharges: [...additionalCharges],
   };
 const [carrierSearchTerm, setCarrierSearchTerm] = useState("");
 const [isLoadingCarriers, setIsLoadingCarriers] = useState(false);
+const [shipperSearchTerm, setShipperSearchTerm] = useState("");
+const [isLoadingShipper, setIsLoadingShipper] = useState(false);
 useEffect(() => {
   const companyId = localStorage.getItem("companyId");
   if (!companyId) return;
@@ -1593,7 +1595,6 @@ useEffect(() => {
       setIsLoadingCarriers(false);
     }
   };
-  
   // Debounce search
   const timeoutId = setTimeout(fetchCarriers, 300);
   return () => clearTimeout(timeoutId);
@@ -1608,6 +1609,45 @@ useEffect(() => {
     .then((res) => setCarriers(res.data || []))
     .catch((err) => console.error("Failed to fetch carriers", err));
 }, []);
+  const companyId = localStorage.getItem("companyId");
+useEffect(() => {
+  if (!companyId) return;
+  fetchShippers("");
+}, [companyId]);
+useEffect(() => {
+  if (!companyId) return;
+
+  const handler = setTimeout(() => {
+    fetchShippers(shipperSearchTerm);
+  }, 300); // debounce
+
+  return () => clearTimeout(handler);
+}, [shipperSearchTerm, companyId]);
+
+const fetchShippers = async (q?: string) => {
+  if (!companyId) return;
+
+  setIsLoadingShipper(true);
+  try {
+    const res = await api.get("/api/shippers/suggest", {
+      params: {
+        companyId,
+        q: q?.trim() || "",   // must match backend @RequestParam q
+        limit: 10,
+      },
+    });
+
+    setShippers(res.data ?? []);
+  } catch (err) {
+    console.error("Failed to fetch shippers", err);
+    setShippers([]);
+  } finally {
+    setIsLoadingShipper(false);
+  }
+};
+
+
+
   /* ---------------------------------
      Derived memo for react-select
   ---------------------------------- */
@@ -2359,14 +2399,14 @@ useEffect(() => {
     ? {
         id: form.shipperId,
         label:
-          shippers.find((s) => s.id === form.shipperId)?.companyName
+          shippers.find((s) => s.id === form.shipperId)?.name
           || form.shipperCompanyName
           || "",
       }
     : { id: null, label: form.shipperCompanyName || "" }
 }
 
-                suggestions={shippers.map((s) => ({ id: s.id, label: s.companyName }))}
+                suggestions={shippers.map((s) => ({ id: s.id, label: s.name }))}
                 onInputChange={(text) => {
                   if (text.trim() === "") {
                     updateForm((p: AnyObj) => ({
@@ -2388,6 +2428,7 @@ useEffect(() => {
                   }
                 }}
                 onChange={(val) => {
+                  setShipperSearchTerm(val.target.value)
                   const selected = shippers.find((s) => s.id === val?.id);
                   if (selected) {
                     updateForm((p: AnyObj) => ({

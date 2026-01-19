@@ -20,8 +20,8 @@ export interface LoadSummary {
   profit?: number;
   type?: string;
   status?: string | null;
-  pickup?: { id: number; name?: string } | null;
-  delivery?: { id: number; name?: string } | null;
+ shipperCompanyName?: string | null;
+ consigneeCompanyName?: string | null;
   carrier?: { id: number; name?: string } | null;
 }
 
@@ -30,75 +30,6 @@ export interface LoadSummary {
    - pickup/delivery: "Company - City, ST"
    - carrier.name included for hover on Load ID
 ------------------------------ */
-const MOCK_LOADS: LoadSummary[] = [
-  {
-    id: 10231,
-    totalPrice: 3850,
-    totalCost: 3125,
-    profit: 725,
-    type: "FTL",
-    status: "Confirmed",
-    pickup: { id: 1, name: "Aurora Produce Group - Toronto, ON" },
-    delivery: { id: 2, name: "FreshMart DC - Montreal, QC" },
-    carrier: { id: 11, name: "NorthStar Carrier Inc." },
-  },
-  {
-    id: 10232,
-    totalPrice: 1490,
-    totalCost: 980,
-    profit: 510,
-    type: "LTL",
-    status: "PickedUp",
-    pickup: { id: 3, name: "Summit Cold Chain - Ottawa, ON" },
-    delivery: { id: 4, name: "City Grocers - Kingston, ON" },
-    carrier: { id: 12, name: "Maple Express Logistics" },
-  },
-  {
-    id: 10233,
-    totalPrice: 5200,
-    totalCost: 4680,
-    profit: 520,
-    type: "Reefer",
-    status: "In Transit",
-    pickup: { id: 5, name: "Greenleaf Organics - Guelph, ON" },
-    delivery: { id: 6, name: "Cost-Plus DC - Boston, MA" },
-    carrier: { id: 13, name: "Polar Logistics LLC" },
-  },
-  {
-    id: 10234,
-    totalPrice: 2100,
-    totalCost: 1600,
-    profit: 500,
-    type: "Dry Van",
-    status: "Delivered",
-    pickup: { id: 7, name: "Acme Foods - Chicago, IL" },
-    delivery: { id: 8, name: "NorthStar Distribution - Toronto, ON" },
-    carrier: { id: 14, name: "Lakeside Transport" },
-  },
-  {
-    id: 10235,
-    totalPrice: 0,
-    totalCost: 0,
-    profit: 0,
-    type: "FTL",
-    status: "Quoting",
-    pickup: { id: 9, name: "Aurora Produce Group - Toronto, ON" },
-    delivery: { id: 10, name: "Summit Cold Chain - Ottawa, ON" },
-    carrier: { id: 15, name: "TBD Carrier" },
-  },
-  {
-    id: 10236,
-    totalPrice: 1750,
-    totalCost: 900,
-    profit: 850,
-    type: "LTL",
-    status: "Canceled",
-    pickup: { id: 16, name: "Maple Packing - Montreal, QC" },
-    delivery: { id: 17, name: "FreshMart DC - Toronto, ON" },
-    carrier: { id: 18, name: "Cancelled Carrier Co." },
-  },
-];
-
 /* -----------------------------
    UI Helpers (palette)
 ------------------------------ */
@@ -467,7 +398,7 @@ function GridTable({
             <Cell>
               <HoverCompanyLocationPill
                 rowId={l.id}
-                value={l.pickup?.name ?? "—"}
+                value={l.shipperCompanyName ?? "—"}
                 hoveredRowId={hoverPickup}
                 setHoveredRowId={setHoverPickup}
                 icon={<MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />}
@@ -478,7 +409,7 @@ function GridTable({
             <Cell>
               <HoverCompanyLocationPill
                 rowId={l.id}
-                value={l.delivery?.name ?? "—"}
+                value={l.consigneeCompanyName ?? "—"}
                 hoveredRowId={hoverDelivery}
                 setHoveredRowId={setHoverDelivery}
                 icon={<MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />}
@@ -595,8 +526,8 @@ export default function Loads() {
         String(l.id ?? ""),
         l.type ?? "",
         l.status ?? "",
-        l.pickup?.name ?? "",
-        l.delivery?.name ?? "",
+        l.shipperCompanyName ?? "",
+        l.consigneeCompanyName ?? "",
         l.carrier?.name ?? "",
       ]
         .join(" ")
