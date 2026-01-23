@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
+import { Link } from "react-router-dom";
 
 /**
  * Login page for the Navinside AI platform.
@@ -35,6 +35,8 @@ export default function Login() {
       localStorage.setItem("accessToken", token);
       localStorage.setItem("companyId", res.data.companyId);
       localStorage.setItem("userId", res.data.userId);
+console.log("LOGIN RESPONSE", res.data);
+console.log("saved token:", token);
 
       navigate("/");
     } catch (err) {

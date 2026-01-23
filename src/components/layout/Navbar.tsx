@@ -370,7 +370,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                   <PopoverTrigger asChild>
                     <Button
                       variant="outline"
-                      className={`w-full justify-start text-left font-normal ${!form.dateOfBirth ? "text-gray-400" : ""}`}
+                      className={`w-full justify-start text-left font-normal ${!form.dob ? "text-gray-400" : ""}`}
                     >
                       <CalendarIcon className="mr-2 h-4 w-4 opacity-70" />
                       {form.dob ? format(new Date(form.dob), "PPP") : "Select date"}

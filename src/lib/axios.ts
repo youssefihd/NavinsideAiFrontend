@@ -14,15 +14,21 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (res) => res,
   (error) => {
-    console.warn("Axios 401 Error", error?.response);
-    if (error.response?.status === 401) {
+    const status = error.response?.status;
+    const message = error.response?.data?.message;
+
+    // Only clear token when it’s truly invalid/expired
+    // (adjust to your backend error format)
+    if (status === 401 && (message?.includes("invalid_token") || message?.includes("expired"))) {
       localStorage.removeItem("accessToken");
       window.location.href = "/login";
     }
+
     return Promise.reject(error);
   }
 );
+
 
 export default api;

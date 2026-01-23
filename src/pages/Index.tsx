@@ -948,7 +948,10 @@ function TaskList() {
       setLoadingTasks(true);
       setError(null);
       try {
-        const res = await axios.get<TaskApi[]>("/api/tasks");
+        const companyId = localStorage.getItem("companyId");
+        const res = await axios.get<TaskApi[]>("/api/tasks", {
+  params: { companyId },
+});
         if (cancelled) return;
         const apiTasks = res.data ?? [];
         setTasks(apiTasks.map(mapApiTaskToUi));
@@ -1043,12 +1046,18 @@ const saveTask = async () => {
   setSaving(true);
   setError(null);
   try {
+    const companyId = localStorage.getItem("companyId");
+
     if (editingId) {
-      const res = await axios.put<TaskApi>(`/api/tasks/${editingId}`, dto);
+      const res = await axios.put<TaskApi>(`/api/tasks/${editingId}`, dto, {
+  params: { companyId },
+});
       const updated = mapApiTaskToUi(res.data);
       setTasks((prev) => prev.map((t) => (t.id === editingId ? updated : t)));
     } else {
-      const res = await axios.post<TaskApi>("/api/tasks", dto);
+      const res = await axios.post<TaskApi>("/api/tasks", dto, {
+  params: { companyId },
+});
       const created = mapApiTaskToUi(res.data);
       setTasks((prev) => [created, ...prev]);
     }
@@ -1066,6 +1075,7 @@ const saveTask = async () => {
 
   const removeTask = async (id: string) => {
     try {
+
       await axios.delete(`/api/tasks/${id}`);
       setTasks((prev) => prev.filter((t) => t.id !== id));
     } catch (err) {

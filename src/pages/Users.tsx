@@ -30,11 +30,11 @@ interface Company {
 }
 interface AppUser {
   userId: string;
-  fullName: string; // show this
+  lastName: string; // show this
   username: string; // shown under name (no hover needed now)
   email: string;
   phone?: string;
-  birthday?: string; // ISO or display string
+  dob?: string; // ISO or display string
   company: Company;
   roles: Role[];
 }
@@ -42,48 +42,7 @@ interface AppUser {
 /* -----------------------------
    Mock data (visual QA)
 ------------------------------ */
-const MOCK_USERS: AppUser[] = [
-  {
-    userId: "u_1",
-    fullName: "Priya Desai",
-    username: "priya.ops",
-    email: "priya@summitcoldchain.com",
-    phone: "+1 (613) 555-0127",
-    birthday: "1997-05-18",
-    company: { companyId: "c_1", companyName: "Summit Cold Chain" },
-    roles: [{ name: "Admin" }],
-  },
-  {
-    userId: "u_2",
-    fullName: "Andre Mensah",
-    username: "andre.billing",
-    email: "andre@freshmart.ca",
-    phone: "+1 (514) 555-0199",
-    birthday: "1994-10-27",
-    company: { companyId: "c_2", companyName: "FreshMart DC" },
-    roles: [{ name: "User" }],
-  },
-  {
-    userId: "u_3",
-    fullName: "Lena Martin",
-    username: "lena.dispatch",
-    email: "lena@northstarcarrier.com",
-    phone: "+1 (905) 555-0144",
-    birthday: "1996-02-02",
-    company: { companyId: "c_3", companyName: "NorthStar Carrier Inc." },
-    roles: [{ name: "User" }],
-  },
-  {
-    userId: "u_4",
-    fullName: "Sam Ouhsaine",
-    username: "sam.ops",
-    email: "sam@navinside.ai",
-    phone: "+1 (647) 555-0181",
-    birthday: "1998-07-13",
-    company: { companyId: "c_4", companyName: "Navinside AI" },
-    roles: [{ name: "Admin" }],
-  },
-];
+
 
 /* -----------------------------
    Search pill (icon slides, input expands)
@@ -227,7 +186,7 @@ function UsersGridTable({ rows }: { rows: AppUser[] }) {
                   </span>
 
                   <div className="min-w-0">
-                    <div className="truncate font-semibold text-slate-800">{u.fullName || "—"}</div>
+                    <div className="truncate font-semibold text-slate-800">{u.lastName || "—"}</div>
                     <div className="truncate text-xs text-slate-500">@{u.username || "—"}</div>
                   </div>
                 </div>
@@ -259,13 +218,15 @@ function UsersGridTable({ rows }: { rows: AppUser[] }) {
                 </div>
               </Cell>
 
-              {/* Birthday (CENTER) */}
-              <Cell>
-                <div className="inline-flex items-center gap-2 justify-center text-center">
-                  <Cake className="h-4 w-4 text-slate-400" />
-                  <span className="tabular-nums">{u.birthday || "—"}</span>
-                </div>
-              </Cell>
+             <Cell>
+  <div className="inline-flex items-center gap-2 justify-center text-center">
+    <Cake className="h-4 w-4 text-slate-400" />
+    <span className="tabular-nums">
+      {u.dob ? new Date(u.dob).toLocaleDateString() : "—"}
+    </span>
+  </div>
+</Cell>
+
 
               {/* Role (CENTER) */}
               <Cell>
@@ -289,28 +250,30 @@ export default function Users() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
-  const fetchUsers = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get("/api/users");
-      const data = res.data;
-      if (Array.isArray(data) && data.length) {
-        setUsers(data as AppUser[]);
-      } else {
-        // fallback to mock if backend returns empty
-        setUsers(MOCK_USERS);
-      }
-    } catch {
-      // fallback to mock if backend fails
+const fetchUsers = async () => {
+  setLoading(true);
+  try {
+    const companyId = localStorage.getItem("companyId");
+
+    const res = await api.get("/api/users", {
+      params: { companyId },
+    });
+
+    const data = res.data;
+
+    if (Array.isArray(data) && data.length) {
+      setUsers(data as AppUser[]);
+    } else {
       setUsers(MOCK_USERS);
-      toast({
-        title: "Using mock users",
-        description: "API unavailable — showing demo data.",
-      });
-    } finally {
-      setLoading(false);
     }
-  };
+  } catch (err) {
+    console.error(err);
+    setUsers(MOCK_USERS);
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   useEffect(() => {
     fetchUsers();

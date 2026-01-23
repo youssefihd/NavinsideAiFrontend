@@ -462,7 +462,7 @@ export default function Signup2() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
   <Button
     type="submit"
-    className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50"
+    onClick={()=> navigate("/createaccount")}    className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50"
   >
     Create Account
   </Button>
@@ -471,7 +471,6 @@ export default function Signup2() {
                   type="button"
                   variant="outline"
                   className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50 hover:border-blue-900"
-                  onClick={() => navigate("/signup")}
                 >
                   Back
                 </Button>

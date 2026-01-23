@@ -51,7 +51,10 @@ type Company = {
   phone: string;
   email: string; // ✅ FIX: added
   website: string; // ✅ FIX: added
+  city: string;              // ✅ ADD
 
+  companyRating: number;      // ✅ ADD (maps to companyRating)
+  companyRatingComment: string;
   address1: string;
   address2?: string;
   province: string;
@@ -95,17 +98,30 @@ type ClientFormSnapshot = {
 // What your backend returns from /api/shippers/*
 type ShipperDTO = {
   id: number;
-  name: string;
-  address?: string;
-  city?: string;
-  state?: string;
-  province?: string;
-  postalCode?: string;
-  country?: string;
-  contact?: string;
-  email?: string;
-  number?: string;
-  website?: string;
+  companyShipperName: string;
+  companyShipperAddress?: string;
+  companyShipperCity?: string;
+  companyShipperState?: string;
+  companyShipperNumber?: string;
+  companyShipperContact?: string;
+  companyShipperEmail?: string;
+  companyShipperWebsite?: string;
+  companyShipperPostalCode?: string;
+  companyShipperProvince?: string;
+  companyShipperCountry?: string;
+  arContactName?: string;
+  arEmail?: string;
+  arPhone?: string;
+  paymentTerms?: string;
+  contactFullname?: string;
+  contactRole?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  contactLanguage?: string;
+  contactBirthday?: string;
+  contactRating?: number;
+  companyRating?: number;
+  companyRatingComment?: string;
 };
 
 type SuggestionItem = { id: number; label: string };
@@ -119,7 +135,9 @@ const buildDefaultCompany = (): Company => ({
   phone: "",
   email: "",
   website: "",
-
+city: "",
+  companyRating: 0,            // ✅
+  companyRatingComment: "",
   address1: "",
   address2: "",
   province: "",
@@ -279,7 +297,7 @@ React.useEffect(() => {
         params: { companyId, q, limit: 10 },
       });
 
-      setShipperSuggestions((res.data ?? []).map((s: any) => ({ id: s.id, label: s.name })));
+      setShipperSuggestions((res.data ?? []).map((s: any) => ({ id: s.id, label: s.companyShipperName || s.name })));
     } catch (e) {
       console.error("SUGGEST failed:", e);
       setShipperSuggestions([]);
@@ -305,19 +323,64 @@ const normalizeCountry = (raw?: string | null): "Canada" | "USA" | "" => {
     });
 
     const dto = res.data;
-const normalizedCountry = normalizeCountry(dto.country);
-    // Autofill the form
+const normalizedCountry = normalizeCountry(dto.companyShipperCountry);
+    // Autofill the form - company fields
     setCompany((c) => ({
       ...c,
-      name: dto.name ?? c.name,
-      phone: dto.number ?? c.phone,
-      email: dto.email ?? c.email,
-website: dto.website ?? c.website,
-      address1: dto.address ?? c.address1,
-      province: dto.province ?? dto.state ?? c.province,
-      postalCode: dto.postalCode ?? c.postalCode,
-       country: normalizedCountry || c.country,
+      name: dto.companyShipperName ?? c.name,
+      city: dto.companyShipperCity ?? c.city,
+  companyRating: dto.companyRating ?? c.companyRating,
+  companyRatingComment: dto.companyRatingComment ?? c.companyRatingComment,
+      phone: dto.companyShipperNumber ?? c.phone,
+      email: dto.companyShipperEmail ?? c.email,
+      website: dto.companyShipperWebsite ?? c.website,
+      address1: dto.companyShipperAddress ?? c.address1,
+      province: dto.companyShipperProvince ?? dto.companyShipperState ?? c.province,
+      postalCode: dto.companyShipperPostalCode ?? c.postalCode,
+      country: normalizedCountry || c.country,
+      arContactName: dto.arContactName ?? c.arContactName,
+      arEmail: dto.arEmail ?? c.arEmail,
+      arPhone: dto.arPhone ?? c.arPhone,
+      paymentTerms: dto.paymentTerms ?? c.paymentTerms,
     }));
+
+    // Autofill contact fields if available
+    if (dto.contactFullname || dto.contactEmail || dto.contactPhone) {
+      setContacts((prevContacts) => {
+        const newContact: Contact = {
+          id: uid("c"),
+          firstName: dto.contactFullname ?? "",
+          lastName: dto.contactRole ?? "",
+          email: dto.contactEmail ?? "",
+          phone: dto.contactPhone ?? "",
+          languages: dto.contactLanguage ? [dto.contactLanguage] : [],
+          birthday: dto.contactBirthday ?? "",
+          rating: dto.contactRating ?? 0,
+        };
+        // Replace first contact if it's empty, otherwise add new
+        if (prevContacts.length === 1 && !prevContacts[0].firstName && !prevContacts[0].email) {
+          return [newContact];
+        }
+        return [...prevContacts, newContact];
+      });
+    }
+
+  if (dto.companyRating != null) updateCompany("companyRating", dto.companyRating);
+
+    // Add rating comment if exists
+    if (dto.companyRatingComment) {
+      setComments((prev) => [
+        {
+          id: uid("cm"),
+          author: "System",
+          company: dto.companyShipperName,
+          rating: dto.companyRating ?? 0,
+          atISO: new Date().toISOString(),
+          text: dto.companyRatingComment,
+        },
+        ...prev,
+      ]);
+    }
   };
 
 
@@ -354,8 +417,6 @@ website: dto.website ?? c.website,
   /* ---------------------------------
     Rating + comments
   ---------------------------------- */
-  const [rating, setRating] = useState<number>(0);
-  const [newComment, setNewComment] = useState<string>("");
   const [comments, setComments] = useState<Comment[]>([
     {
       id: uid("cm"),
@@ -382,6 +443,7 @@ website: dto.website ?? c.website,
       text: "Payments slowed during Q3. Currently back on 35-day terms. Weekend pickup windows available.",
     },
   ]);
+const [draftCompanyRatingComment, setDraftCompanyRatingComment] = useState("");
 
   /* ---------------------------------
     Handlers
@@ -428,37 +490,60 @@ website: dto.website ?? c.website,
 
   const addContact = () => setContacts((arr) => [...arr, buildContact()]);
 
-  const submitComment = () => {
-    const text = newComment.trim();
-    if (!text) return;
-    setComments((arr) => [
-      {
-        id: uid("cm"),
-        author: "You",
-        company: company.name || "Navinside Client",
-        rating: rating || 0,
-        atISO: new Date().toISOString(),
-        text,
-      },
-      ...arr,
-    ]);
-    setNewComment("");
-  };
+const submitComment = () => {
+  const text = draftCompanyRatingComment.trim();
+  if (!text) return;
+
+  // persist to company (this is what you send to backend)
+  updateCompany("companyRatingComment", text);
+
+  // show in UI list
+  setComments((arr) => [
+    {
+      id: uid("cm"),
+      author: "You",
+      company: company.name || "Navinside Client",
+      rating: company.companyRating || 0,
+      atISO: new Date().toISOString(),
+      text,
+    },
+    ...arr,
+  ]);
+
+  // clear only the draft input
+  setDraftCompanyRatingComment("");
+};
+
 
 const handleSaveShipper = async () => {
   try {
+    // Map to backend DTO structure
     const dto = {
-      name: company.name,
-      address: company.address1,
-      city: "",              // if you don’t have city in UI yet
-      state: "",             // same
-      province: company.province,
-      postalCode: company.postalCode,
-      country: company.country,
-      email: company.email,
-      number: company.phone,
-      contact: "", 
-      website: company.website,          // if not in UI yet
+      companyShipperName: company.name,
+      companyShipperAddress: company.address1,
+  companyShipperCity: company.city,            // ✅
+      companyShipperState: "",             // same
+      companyShipperNumber: company.phone,
+      companyShipperContact: "",           // if not in UI yet
+      companyShipperEmail: company.email,
+      companyShipperWebsite: company.website,
+      companyShipperPostalCode: company.postalCode,
+      companyShipperProvince: company.province,
+      companyShipperCountry: company.country,
+      arContactName: company.arContactName,
+      arEmail: company.arEmail,
+      arPhone: company.arPhone,
+      paymentTerms: company.paymentTerms,
+      // Contact information from first contact
+      contactFullname: contacts[0]?.firstName || "",
+      contactRole: contacts[0]?.lastName || "",
+      contactEmail: contacts[0]?.email || "",
+      contactPhone: contacts[0]?.phone || "",
+      contactLanguage: contacts[0]?.languages?.[0] || "",
+      contactBirthday: contacts[0]?.birthday || null,
+      contactRating: contacts[0]?.rating || 0,
+        companyRating: company.companyRating ?? 0,                 // ✅
+  companyRatingComment: company.companyRatingComment ?? "",
     };
    const companyId = localStorage.getItem("companyId") || undefined;
     const res = await api.post("/api/shippers", dto, { params: { companyId } });
@@ -495,7 +580,8 @@ const handleSaveShipper = async () => {
     [contacts]
   );
 
-  const searchFiltersFilled = companyHasFilters || contactsHaveFilters || rating > 0;
+const searchFiltersFilled =
+  companyHasFilters || contactsHaveFilters || (company.companyRating ?? 0) > 0;
   const hasPendingSearch = searchMode && searchFiltersFilled;
 
   const handleSearchClick = () => {
@@ -744,89 +830,35 @@ const handleSaveShipper = async () => {
                   />
                 </div>
 
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Province / State</label>
-                  <select
-                    value={company.province}
-                    onChange={(e) => updateCompany("province", e.target.value)}
-                    className={`${fieldControlClass} appearance-none`}
-                  >
-                    <option value="">Select...</option>
-                    {company.country === "Canada"
-                      ? [
-                          "Alberta",
-                          "British Columbia",
-                          "Manitoba",
-                          "New Brunswick",
-                          "Newfoundland and Labrador",
-                          "Nova Scotia",
-                          "Ontario",
-                          "Prince Edward Island",
-                          "Quebec",
-                          "Saskatchewan",
-                        ].map((prov) => (
-                          <option key={prov} value={prov}>
-                            {prov}
-                          </option>
-                        ))
-                      : [
-                          "Alabama",
-                          "Alaska",
-                          "Arizona",
-                          "Arkansas",
-                          "California",
-                          "Colorado",
-                          "Connecticut",
-                          "Delaware",
-                          "Florida",
-                          "Georgia",
-                          "Hawaii",
-                          "Idaho",
-                          "Illinois",
-                          "Indiana",
-                          "Iowa",
-                          "Kansas",
-                          "Kentucky",
-                          "Louisiana",
-                          "Maine",
-                          "Maryland",
-                          "Massachusetts",
-                          "Michigan",
-                          "Minnesota",
-                          "Mississippi",
-                          "Missouri",
-                          "Montana",
-                          "Nebraska",
-                          "Nevada",
-                          "New Hampshire",
-                          "New Jersey",
-                          "New Mexico",
-                          "New York",
-                          "North Carolina",
-                          "North Dakota",
-                          "Ohio",
-                          "Oklahoma",
-                          "Oregon",
-                          "Pennsylvania",
-                          "Rhode Island",
-                          "South Carolina",
-                          "South Dakota",
-                          "Tennessee",
-                          "Texas",
-                          "Utah",
-                          "Vermont",
-                          "Virginia",
-                          "Washington",
-                          "West Virginia",
-                          "Wisconsin",
-                          "Wyoming",
-                        ].map((state) => (
-                          <option key={state} value={state}>
-                            {state}
-                          </option>
-                        ))}
-                  </select>
-                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+  {/* City */}
+  <div>
+    <label className="text-sm font-medium text-gray-700">City</label>
+    <Input
+      placeholder="e.g., Montreal"
+      value={company.city}
+      onChange={(e) => updateCompany("city", e.target.value)}
+      className={fieldControlClass}
+    />
+  </div>
+
+  {/* Province / State */}
+  <div>
+    <label className="text-sm font-medium text-gray-700">Province / State</label>
+    <select
+      value={company.province}
+      onChange={(e) => updateCompany("province", e.target.value)}
+      className={`${fieldControlClass} appearance-none`}
+    >
+      <option value="">Select...</option>
+      {company.country === "Canada"
+        ? ["Alberta","British Columbia","Manitoba","New Brunswick","Newfoundland and Labrador","Nova Scotia","Ontario","Prince Edward Island","Quebec","Saskatchewan"]
+            .map((prov) => <option key={prov} value={prov}>{prov}</option>)
+        : ["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"]
+            .map((state) => <option key={state} value={state}>{state}</option>)}
+    </select>
+  </div>
+</div>
 
                 {/* ✅ FIX: email input now uses company.email (not address1) */}
                 <div>
@@ -949,9 +981,28 @@ const handleSaveShipper = async () => {
             <CardContent className="space-y-4">
               <div className="flex flex-col items-center text-center">
                 <div className="mb-2">
-                  <StaticStars value={rating || 0} size={18} />
-                </div>
-                <div className="text-sm text-gray-600">{rating ? `${rating}/5 stars` : "No rating yet"}</div>
+
+
+<StaticStars value={company.companyRating || 0} size={18} />
+<div className="text-sm text-gray-600">
+  {company.companyRating ? `${company.companyRating}/5 stars` : "No rating yet"}
+</div>
+</div>
+<div className="flex items-center justify-center gap-1">
+  {[1,2,3,4,5].map((star) => (
+    <Star
+      key={star}
+      size={22}
+      className={`cursor-pointer transition-colors ${
+        star <= (company.companyRating || 0)
+          ? "fill-yellow-400 text-yellow-400"
+          : "text-gray-300 hover:text-yellow-300"
+      }`}
+      onClick={() => updateCompany("companyRating", star)}
+    />
+  ))}
+</div>
+
                 <div className="text-xs text-gray-400">Rating syncs automatically once loads deliver.</div>
               </div>
 
@@ -983,12 +1034,14 @@ const handleSaveShipper = async () => {
 
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-700">Add comment</label>
-                  <Input
-                    value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    placeholder="Add a quick note..."
-                    className={fieldControlClass}
-                  />
+    <Input
+  value={draftCompanyRatingComment}
+  onChange={(e) => setDraftCompanyRatingComment(e.target.value)}
+  placeholder="Company rating comment..."
+  className={fieldControlClass}
+/>
+
+
                   <Button variant="outline" onClick={submitComment}>
                     Post
                   </Button>

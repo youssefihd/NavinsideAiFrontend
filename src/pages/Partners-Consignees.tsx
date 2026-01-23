@@ -55,6 +55,7 @@ import React, { useMemo, useState, useEffect } from "react";
   phone: string;
   email: string;
   website: string;
+  city: string;
   address1: string;
   address2?: string;
   province: string;
@@ -64,6 +65,8 @@ import React, { useMemo, useState, useEffect } from "react";
   arEmail: string;
   arPhone: string;
   paymentTerms: string;
+  companyRating: number;
+  companyRatingComment: string;
   roles: { shipper: boolean; Client: boolean };
 };
 
@@ -92,16 +95,29 @@ import React, { useMemo, useState, useEffect } from "react";
   };
 type ConsigneeDTO = {
   id: number;
-  name: string;
-  address?: string;
-  city?: string;
-  state?: string;
-  province?: string;
-  postalCode?: string;
-  country?: string;
-  email?: string;
-  number?: string;
-  website?: string;
+  consigneeCompanyName: string;
+  consigneeCompanyaddress?: string;
+  consigneeCompanycity?: string;
+  consigneeCompanystate?: string;
+  consigneeCompanyprovince?: string;
+  consigneeCompanycountry?: string;
+  consigneeCompanyemail?: string;
+  consigneeCompanynumber?: string;
+  consigneeCompanypostalCode?: string;
+  consigneeCompanywebsite?: string;
+  arContactName?: string;
+  arEmail?: string;
+  arPhone?: string;
+  paymentTerms?: string;
+  contactFullname?: string;
+  contactRole?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  contactLanguage?: string;
+  contactBirthday?: string;
+  contactRating?: number;
+  companyRating?: number;
+  companyRatingComment?: string;
 };
 const normalizeCountry = (raw?: string | null): "Canada" | "USA" | "" => {
   const v = (raw ?? "").trim().toUpperCase();
@@ -117,6 +133,9 @@ type SuggestionItem = { id: number | string; label: string };
   const buildDefaultCompany = (): Company => ({
     name: "",
     phone: "",
+    email: "",
+    website: "",
+    city: "",
     address1: "",
     address2: "",
     province: "",
@@ -126,10 +145,12 @@ type SuggestionItem = { id: number | string; label: string };
     arEmail: "",
     arPhone: "",
     paymentTerms: "",
-      roles: {
-    shipper: false,
-    Client: false,
-  },
+    companyRating: 0,
+    companyRatingComment: "",
+    roles: {
+      shipper: false,
+      Client: false,
+    },
   });
 
   const buildBlankSearchCompany = (): Company => ({
@@ -227,16 +248,29 @@ type SuggestionItem = { id: number | string; label: string };
 
 type ConsigneeDTO = {
   id: number;
-  name: string;
-  address?: string;
-  city?: string;
-  state?: string;
-  province?: string;
-  postalCode?: string;
-  country?: string;
-  email?: string;
-  number?: string;
-  website?: string;
+  consigneeCompanyName: string;
+  consigneeCompanyaddress?: string;
+  consigneeCompanycity?: string;
+  consigneeCompanystate?: string;
+  consigneeCompanyprovince?: string;
+  consigneeCompanycountry?: string;
+  consigneeCompanyemail?: string;
+  consigneeCompanynumber?: string;
+  consigneeCompanypostalCode?: string;
+  consigneeCompanywebsite?: string;
+  arContactName?: string;
+  arEmail?: string;
+  arPhone?: string;
+  paymentTerms?: string;
+  contactFullname?: string;
+  contactRole?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  contactLanguage?: string;
+  contactBirthday?: string;
+  contactRating?: number;
+  companyRating?: number;
+  companyRatingComment?: string;
 };
 
 const normalizeCountry = (raw?: string | null): "Canada" | "USA" | "" => {
@@ -272,7 +306,7 @@ useEffect(() => {
         params: { companyId, q, limit: 10 },
       });
 
-      setConsigneeSuggestions((res.data ?? []).map((c) => ({ id: c.id, label: c.name })));
+      setConsigneeSuggestions((res.data ?? []).map((c) => ({ id: c.id, label: c.consigneeCompanyName || c.name })));
     } catch (e) {
       setConsigneeSuggestions([]);
       console.error("Consignee suggest failed:", e);
@@ -292,35 +326,93 @@ const loadConsigneeDetailsAndAutofill = async (id: number) => {
 
   const dto = res.data;
 
-  const normalizedCountry = normalizeCountry(dto.country);
-  const normalizedProvince = normalizeProvince(dto.province ?? dto.state);
+  const normalizedCountry = normalizeCountry(dto.consigneeCompanycountry);
+  const normalizedProvince = normalizeProvince(dto.consigneeCompanyprovince ?? dto.consigneeCompanystate);
 
   setCompany((c) => ({
     ...c,
-    name: dto.name ?? c.name,
-    email: dto.email ?? c.email,
-    phone: dto.number ?? c.phone,
-    address1: dto.address ?? c.address1,
+    name: dto.consigneeCompanyName ?? c.name,
+    email: dto.consigneeCompanyemail ?? c.email,
+    phone: dto.consigneeCompanynumber ?? c.phone,
+    website: dto.consigneeCompanywebsite ?? c.website,
+    city: dto.consigneeCompanycity ?? c.city,
+    address1: dto.consigneeCompanyaddress ?? c.address1,
     country: normalizedCountry || c.country,
     province: normalizedProvince || c.province,
-    postalCode: dto.postalCode ?? c.postalCode,
-    website: dto.website ?? c.website,
+    postalCode: dto.consigneeCompanypostalCode ?? c.postalCode,
+    arContactName: dto.arContactName ?? c.arContactName,
+    arEmail: dto.arEmail ?? c.arEmail,
+    arPhone: dto.arPhone ?? c.arPhone,
+    paymentTerms: dto.paymentTerms ?? c.paymentTerms,
+    companyRating: dto.companyRating ?? c.companyRating,
+    companyRatingComment: dto.companyRatingComment ?? c.companyRatingComment,
   }));
+
+  // Autofill contact fields if available
+  if (dto.contactFullname || dto.contactEmail || dto.contactPhone) {
+    setContacts((prevContacts) => {
+      const newContact: Contact = {
+        id: uid("c"),
+        firstName: dto.contactFullname ?? "",
+        lastName: dto.contactRole ?? "",
+        email: dto.contactEmail ?? "",
+        phone: dto.contactPhone ?? "",
+        languages: dto.contactLanguage ? [dto.contactLanguage] : [],
+        birthday: dto.contactBirthday ?? "",
+        rating: dto.contactRating ?? 0,
+      };
+      // Replace first contact if it's empty, otherwise add new
+      if (prevContacts.length === 1 && !prevContacts[0].firstName && !prevContacts[0].email) {
+        return [newContact];
+      }
+      return [...prevContacts, newContact];
+    });
+  }
+
+  // Add rating comment if exists
+  if (dto.companyRatingComment) {
+    setComments((prev) => [
+      {
+        id: uid("cm"),
+        author: "System",
+        company: dto.consigneeCompanyName,
+        rating: dto.companyRating ?? 0,
+        atISO: new Date().toISOString(),
+        text: dto.companyRatingComment,
+      },
+      ...prev,
+    ]);
+  }
 };
 
 // Save Consignee
 const handleSaveConsignee = async () => {
   try {
     const dto = {
-      name: company.name,
-      address: company.address1,
-      city: "",
-      state: "",
-      province: company.province,
-      postalCode: company.postalCode,
-      country: company.country,   // will now be "Canada"/"USA"
-      email: company.email,
-      number: company.phone,
+      consigneeCompanyName: company.name,
+      consigneeCompanyaddress: company.address1,
+      consigneeCompanycity: company.city,
+      consigneeCompanystate: "",
+      consigneeCompanyprovince: company.province,
+      consigneeCompanycountry: company.country,
+      consigneeCompanyemail: company.email,
+      consigneeCompanynumber: company.phone,
+      consigneeCompanypostalCode: company.postalCode,
+      consigneeCompanywebsite: company.website,
+      arContactName: company.arContactName,
+      arEmail: company.arEmail,
+      arPhone: company.arPhone,
+      paymentTerms: company.paymentTerms,
+      // Contact information from first contact
+      contactFullname: contacts[0]?.firstName || "",
+      contactRole: contacts[0]?.lastName || "",
+      contactEmail: contacts[0]?.email || "",
+      contactPhone: contacts[0]?.phone || "",
+      contactLanguage: contacts[0]?.languages?.[0] || "",
+      contactBirthday: contacts[0]?.birthday || null,
+      contactRating: contacts[0]?.rating || 0,
+      companyRating: company.companyRating ?? 0,
+      companyRatingComment: company.companyRatingComment ?? "",
     };
 
     const res = await api.post("/api/consignees", dto, { params: { companyId } });
@@ -366,8 +458,6 @@ const [pendingRole, setPendingRole] = useState<"shipper" | "Client" | null>(null
     /* ---------------------------------
       Rating + comments
     ---------------------------------- */
-    const [rating, setRating] = useState<number>(0);
-    const [newComment, setNewComment] = useState<string>("");
     const [comments, setComments] = useState<Comment[]>([
       {
         id: uid("cm"),
@@ -394,6 +484,7 @@ const [pendingRole, setPendingRole] = useState<"shipper" | "Client" | null>(null
         text: "Payments slowed during Q3. Currently back on 35-day terms. Weekend pickup windows available.",
       },
     ]);
+    const [draftCompanyRatingComment, setDraftCompanyRatingComment] = useState("");
 
     /* ---------------------------------
       Load dialogs
@@ -503,20 +594,27 @@ const confirmRoleNo = () => {
     };
 
     const submitComment = () => {
-      const text = newComment.trim();
+      const text = draftCompanyRatingComment.trim();
       if (!text) return;
+
+      // persist to company (this is what you send to backend)
+      updateCompany("companyRatingComment", text);
+
+      // show in UI list
       setComments((arr) => [
         {
           id: uid("cm"),
           author: "You",
           company: company.name || "Navinside Client",
-          rating: rating || 0,
+          rating: company.companyRating || 0,
           atISO: new Date().toISOString(),
           text,
         },
         ...arr,
       ]);
-      setNewComment("");
+
+      // clear only the draft input
+      setDraftCompanyRatingComment("");
     };
 
     const handleSave = () => {
@@ -553,7 +651,7 @@ const confirmRoleNo = () => {
       [contacts]
     );
 
-    const searchFiltersFilled = companyHasFilters || contactsHaveFilters || rating > 0;
+    const searchFiltersFilled = companyHasFilters || contactsHaveFilters || (company.companyRating ?? 0) > 0;
     const hasPendingSearch = searchMode && searchFiltersFilled;
 
     const handleSearchClick = () => {
@@ -561,11 +659,10 @@ const confirmRoleNo = () => {
         searchSnapshotRef.current = {
           company: { ...company },
           contacts: contacts.map(cloneContact),
-          rating,
+          rating: company.companyRating,
         };
         setCompany(buildBlankSearchCompany());
         setContacts([buildContact()]);
-        setRating(0);
         setActiveLanguageContact(null);
         setSearchMode(true);
         toast({
@@ -596,11 +693,9 @@ const confirmRoleNo = () => {
       if (snapshot) {
         setCompany({ ...snapshot.company });
         setContacts(snapshot.contacts.map(cloneContact));
-        setRating(snapshot.rating);
       } else {
         setCompany(buildDefaultCompany());
         setContacts([buildContact()]);
-        setRating(0);
       }
       setSearchMode(false);
       setActiveLanguageContact(null);
@@ -783,9 +878,22 @@ const confirmRoleNo = () => {
               className={fieldControlClass}
             />
           </div>
-          
-  <div>
-    <label className="text-sm font-medium text-gray-700">Province / State</label>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* City */}
+            <div>
+              <label className="text-sm font-medium text-gray-700">City</label>
+              <Input
+                placeholder="e.g., Montreal"
+                value={company.city}
+                onChange={(e) => updateCompany("city", e.target.value)}
+                className={fieldControlClass}
+              />
+            </div>
+
+            {/* Province / State */}
+            <div>
+              <label className="text-sm font-medium text-gray-700">Province / State</label>
     <select
       value={company.province}
       onChange={(e) => updateCompany("province", e.target.value)}
@@ -867,13 +975,14 @@ const confirmRoleNo = () => {
           ))}
     </select>
   </div>
+</div>
 
             <div>
             <label className="text-sm font-medium text-gray-700">Company Email</label>
             <Input
               placeholder="e.g., support@navinside.ai"
-              value={company.address1}
-              onChange={(e) => updateCompany("address1", e.target.value)}
+              value={company.email}
+              onChange={(e) => updateCompany("email", e.target.value)}
               className={fieldControlClass}
             />
           </div>
@@ -882,7 +991,7 @@ const confirmRoleNo = () => {
             <label className="text-sm font-medium text-gray-700">Website</label>
             <Input
               placeholder="e.g., https://navinside.ai"
-              value={company.address1}
+              value={company.website}
               onChange={(e) => updateCompany("website", e.target.value)}
               className={fieldControlClass}
             />
@@ -990,11 +1099,25 @@ const confirmRoleNo = () => {
         {/* Rating display */}
         <div className="flex flex-col items-center text-center">
           <div className="mb-2">
-            <StaticStars value={rating || 0} size={18} />
+            <StaticStars value={company.companyRating || 0} size={18} />
           </div>
-          <div className="text-sm text-gray-600">{rating ? `${rating}/5 stars` : "No rating yet"}</div>
-          <div className="text-xs text-gray-400">Rating syncs automatically once loads deliver.</div>
+          <div className="text-sm text-gray-600">{company.companyRating ? `${company.companyRating}/5 stars` : "No rating yet"}</div>
         </div>
+        <div className="flex items-center justify-center gap-1">
+          {[1,2,3,4,5].map((star) => (
+            <Star
+              key={star}
+              size={22}
+              className={`cursor-pointer transition-colors ${
+                star <= (company.companyRating || 0)
+                  ? "fill-yellow-400 text-yellow-400"
+                  : "text-gray-300 hover:text-yellow-300"
+              }`}
+              onClick={() => updateCompany("companyRating", star)}
+            />
+          ))}
+        </div>
+        <div className="text-xs text-gray-400 text-center">Rating syncs automatically once loads deliver.</div>
 
         <Separator />
 
@@ -1018,6 +1141,19 @@ const confirmRoleNo = () => {
                 <p className="mt-1 text-sm leading-snug text-gray-800">{c.text}</p>
               </div>
             ))}
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-gray-700">Add comment</label>
+            <Input
+              value={draftCompanyRatingComment}
+              onChange={(e) => setDraftCompanyRatingComment(e.target.value)}
+              placeholder="Company rating comment..."
+              className={fieldControlClass}
+            />
+            <Button variant="outline" onClick={submitComment}>
+              Post
+            </Button>
           </div>
         </div>
       </CardContent>

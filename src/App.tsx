@@ -11,7 +11,6 @@ import { useEffect, useState } from "react";
 import Partners from "./pages/Partners";
 import Signup from "./pages/Signup.tsx";
 import Signup2 from "./pages/signup2.tsx";
-import SignupConfirmation from "@/pages/SignupConfirmation.tsx";
 // Layout
 import { MainLayout } from "./components/layout/MainLayout";
 
@@ -43,7 +42,7 @@ import LoadConfirmation from "./pages/print/LoadConfirmationPage.tsx";
 
 // ✅ Make sure this file exists and default-exports the component
 import CreateUpdateClient from "./pages/CreateUpdateClient";
-
+import SignupConfirmation from "@/pages/SignupConfirmation.tsx";
 import "primereact/resources/themes/lara-light-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
