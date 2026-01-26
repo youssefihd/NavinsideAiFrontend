@@ -21,8 +21,10 @@ api.interceptors.response.use(
 
     // Only clear token when it’s truly invalid/expired
     // (adjust to your backend error format)
-    if (status === 401 && (message?.includes("invalid_token") || message?.includes("expired"))) {
+    if (status === 401 ) {
       localStorage.removeItem("accessToken");
+       localStorage.removeItem("companyId");
+      localStorage.removeItem("userId");
       window.location.href = "/login";
     }
 

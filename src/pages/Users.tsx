@@ -20,7 +20,7 @@ import { AnimatePresence, motion } from "framer-motion";
    Types
 ------------------------------ */
 interface Role {
-  name: "Admin" | "User";
+  name: "ROLE_ADMIN" | "ROLE_USER";
 }
 interface Company {
   companyId: string;
@@ -30,7 +30,8 @@ interface Company {
 }
 interface AppUser {
   userId: string;
-  lastName: string; // show this
+  lastName: string; 
+  companyName: string;// show this
   username: string; // shown under name (no hover needed now)
   email: string;
   phone?: string;
@@ -102,9 +103,9 @@ function SearchPill({
 /* -----------------------------
    Role badge (Admin/User only)
 ------------------------------ */
-function RoleBadge({ role }: { role: "Admin" | "User" }) {
+function RoleBadge({ role }: { role: "ROLE_ADMIN" | "ROLE_USER" }) {
   const cls =
-    role === "Admin"
+    role === "ROLE_ADMIN"
       ? "bg-violet-50 text-violet-700 ring-1 ring-violet-200"
       : "bg-slate-50 text-slate-700 ring-1 ring-slate-200";
 
@@ -174,7 +175,7 @@ function UsersGridTable({ rows }: { rows: AppUser[] }) {
       {/* Body */}
       <div className="divide-y divide-slate-100">
         {rows.map((u) => {
-          const role: "Admin" | "User" = u.roles?.[0]?.name === "Admin" ? "Admin" : "User";
+          const role: "ROLE_ADMIN" | "ROLE_USER" = u.roles?.name === "ROLE_ADMIN" ? "ROLE_ADMIN" : "ROLE_USER";
 
           return (
             <div key={u.userId} className={`grid ${gridCols} hover:bg-slate-50/60 transition-colors`}>
@@ -197,7 +198,7 @@ function UsersGridTable({ rows }: { rows: AppUser[] }) {
                 <div className="inline-flex items-center gap-2 justify-center text-center">
                   <Building2 className="h-4 w-4 text-slate-400" />
                   <span className="truncate max-w-[260px] font-medium text-slate-800">
-                    {u.company?.companyName || "—"}
+                    {u.companyName || "—"}
                   </span>
                 </div>
               </Cell>
@@ -290,7 +291,7 @@ const fetchUsers = async () => {
         u.email,
         u.phone,
         u.birthday,
-        u.company?.companyName,
+        u.companyName,
         u.roles?.map((r) => r.name).join(" "),
       ]
         .filter(Boolean)

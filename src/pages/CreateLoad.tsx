@@ -956,7 +956,6 @@ useEffect(() => {
     try {
       const res = await api.get(`/api/clients/suggest`, {
         params: {
-          companyId,
           q: clientSearchTerm.trim() || "",
           search: clientSearchTerm.trim() || undefined,
         },
@@ -1821,7 +1820,7 @@ const fetchTasks = useCallback(async () => {
   try {
     // If your backend supports filtering by loadId, pass it too.
     // params: { companyId, loadId: autoSaveIdRef.current ?? id }
-    const res = await api.get("/api/tasks", { params: { companyId } });
+    const res = await api.get("/api/tasks", { params: { companyId, loadId: id }});
     setTasks(Array.isArray(res.data) ? res.data : []);
   } finally {
     setIsLoadingTasks(false);
