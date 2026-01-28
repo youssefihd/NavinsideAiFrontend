@@ -38,15 +38,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Eye, FileText, MapPin, Plus, Star, Save, Search, Truck } from "lucide-react";
 import AutocompleteInput from "@/components/common/AutocompleteInput";
 
+
 type Contact = {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone: string;
-  languages: string[];
-  birthday: string;
-  rating: number;
+  id?: number; // optional (existing contacts)
+  contactFullname: string;
+  contactRole: string;
+  contactEmail: string;
+  contactPhone: string;
+  contactLanguages: string[];  
+  contactBirthday: string | null;
+  contactRating: number;
 };
 
 type Company = {
@@ -104,13 +105,7 @@ type ClientDTO = {
   arEmail?: string;
   arPhone?: string;
   paymentTerms?: string;
-  contactFullname?: string;
-  contactRole?: string;
-  contactEmail?: string;
-  contactPhone?: string;
-  contactLanguage?: string;
-  contactBirthday?: string;
-  contactRating?: number;
+  contacts?: Contact[];
   companyRating?: number;
   companyRatingComment?: string;
 };
@@ -155,20 +150,16 @@ const buildBlankSearchCompany = (): Company => ({
 });
 
 const buildContact = (): Contact => ({
-  id: uid("c"),
-  firstName: "",
-  lastName: "",
-  email: "",
-  phone: "",
-  languages: [] as string[],
-  birthday: "",
-  rating: 0,
+  contactFullname: "",
+  contactRole: "",
+  contactEmail: "",
+  contactPhone: "",
+  contactLanguages: [],  
+  contactBirthday: null,
+  contactRating: 0,
 });
+const cloneContact = (contact: Contact): Contact => ({ ...contact });
 
-const cloneContact = (contact: Contact): Contact => ({
-  ...contact,
-  languages: [...contact.languages],
-});
 
 const formatUsPhoneInput = (value: string) => {
   const digits = value.replace(/\D/g, "");
@@ -298,26 +289,24 @@ const loadClientDetailsAndAutofill = async (id: number) => {
     companyRatingComment: dto.companyRatingComment ?? c.companyRatingComment,
   }));
 
-  // Autofill contact fields if available
-  if (dto.contactFullname || dto.contactEmail || dto.contactPhone) {
-    setContacts((prevContacts) => {
-      const newContact: Contact = {
-        id: uid("c"),
-        firstName: dto.contactFullname ?? "",
-        lastName: dto.contactRole ?? "",
-        email: dto.contactEmail ?? "",
-        phone: dto.contactPhone ?? "",
-        languages: dto.contactLanguage ? [dto.contactLanguage] : [],
-        birthday: dto.contactBirthday ?? "",
-        rating: dto.contactRating ?? 0,
-      };
-      // Replace first contact if it's empty, otherwise add new
-      if (prevContacts.length === 1 && !prevContacts[0].firstName && !prevContacts[0].email) {
-        return [newContact];
-      }
-      return [...prevContacts, newContact];
-    });
-  }
+if (dto.contacts?.length) {
+ setContacts(
+  (dto.contacts ?? []).map((c) => ({
+    id: c.id,
+    contactFullname: c.contactFullname ?? "",
+    contactRole: c.contactRole ?? "",
+    contactEmail: c.contactEmail ?? "",
+    contactPhone: c.contactPhone ?? "",
+    contactLanguages: c.contactLanguages ?? [],   // ✅
+    contactBirthday: c.contactBirthday ?? null,
+    contactRating: c.contactRating ?? 0,
+  }))
+);
+
+} else {
+  setContacts([buildContact()]);
+}
+
 
   // Add rating comment if exists
   if (dto.companyRatingComment) {
@@ -346,7 +335,7 @@ const loadClientDetailsAndAutofill = async (id: number) => {
   const [contacts, setContacts] = useState<Contact[]>(() => [buildContact()]);
   const [searchMode, setSearchMode] = useState(false);
   const searchSnapshotRef = React.useRef<ClientFormSnapshot | null>(null);
-  const [activeLanguageContact, setActiveLanguageContact] = useState<string | null>(null);
+  const [activeLanguageContact, setActiveLanguageContact] = useState<number | null>(null);
   const languageFieldRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
   const [hoverShipper, setHoverShipper] = useState<string | null>(null);
   const [hoverConsignee, setHoverConsignee] = useState<string | null>(null);
@@ -550,7 +539,7 @@ useEffect(() => {
     setContacts((arr) => [...arr, buildContact()]);
   };
 
-  const removeContact = (id: string) => {
+  const removeContact = (id: number) => {
     setContacts((arr) => (arr.length === 1 ? arr : arr.filter((c) => c.id !== id)));
   };
 
@@ -594,16 +583,20 @@ const handleSaveClient = async () => {
       arEmail: company.arEmail,
       arPhone: company.arPhone,
       paymentTerms: company.paymentTerms,
+        companyRating: company.companyRating ?? 0,
+  companyRatingComment: company.companyRatingComment?.trim() || null,
       // Contact information from first contact
-      contactFullname: contacts[0]?.firstName || "",
-      contactRole: contacts[0]?.lastName || "",
-      contactEmail: contacts[0]?.email || "",
-      contactPhone: contacts[0]?.phone || "",
-      contactLanguage: contacts[0]?.languages?.[0] || "",
-      contactBirthday: contacts[0]?.birthday || null,
-      contactRating: contacts[0]?.rating || 0,
-      companyRating: company.companyRating ?? 0,
-      companyRatingComment: company.companyRatingComment ?? "",
+    contacts: contacts.map((c) => ({
+  id: c.id ?? null,
+  contactFullname: c.contactFullname,
+  contactRole: c.contactRole,
+  contactEmail: c.contactEmail,
+  contactPhone: c.contactPhone,
+  contactLanguages: c.contactLanguages ?? [],
+  contactBirthday: c.contactBirthday,
+  contactRating: c.contactRating ?? 0,
+})),
+
     };
 
     const res = await api.post("/api/clients", dto, { params: { companyId } });
@@ -622,20 +615,26 @@ const handleSaveClient = async () => {
     [company]
   );
 
-  const contactsHaveFilters = useMemo(
-    () =>
-      contacts.some((contact) => {
-        const baseFields = [
-          contact.firstName,
-          contact.lastName,
-          contact.email,
-          contact.phone,
-          contact.birthday,
-        ].some((value) => (value ?? "").trim().length > 0);
-        return baseFields || contact.languages.length > 0 || (contact.rating ?? 0) > 0;
-      }),
-    [contacts]
-  );
+const contactsHaveFilters = useMemo(
+  () =>
+    contacts.some((contact) => {
+      const baseFields = [
+        contact.contactFullname,
+        contact.contactRole,
+        contact.contactEmail,
+        contact.contactPhone,
+        contact.contactBirthday,
+      ].some((value) => (value ?? "").toString().trim().length > 0);
+
+      return (
+        baseFields ||
+        (contact.contactLanguage ?? "").trim().length > 0 ||
+        (contact.contactRating ?? 0) > 0
+      );
+    }),
+  [contacts]
+);
+
 
   const searchFiltersFilled = companyHasFilters || contactsHaveFilters || (company.companyRating ?? 0) > 0;
   const hasPendingSearch = searchMode && searchFiltersFilled;
@@ -1218,10 +1217,8 @@ const handleSaveClient = async () => {
                   </label>
                   <Input
                     placeholder="First & Last name"
-                    value={contact.firstName || ""}
-                    onChange={(e) =>
-                      updateContact(idx, "firstName", e.target.value)
-                    }
+                    value={contact.contactFullname || ""}
+onChange={(e) => updateContact(idx, "contactFullname", e.target.value)}
                     className={fieldControlClass}
                   />
                 </div>
@@ -1232,10 +1229,9 @@ const handleSaveClient = async () => {
                   </label>
                   <Input
                     placeholder="Logistics Director"
-                    value={contact.lastName || ""}
-                    onChange={(e) =>
-                      updateContact(idx, "lastName", e.target.value)
-                    }
+                    value={contact.contactRole || ""}
+onChange={(e) => updateContact(idx, "contactRole", e.target.value)}
+
                     className={fieldControlClass}
                   />
                 </div>
@@ -1247,10 +1243,9 @@ const handleSaveClient = async () => {
                   <Input
                     type="email"
                     placeholder="contact@company.com"
-                    value={contact.email || ""}
-                    onChange={(e) =>
-                      updateContact(idx, "email", e.target.value)
-                    }
+                    value={contact.contactEmail || ""}
+onChange={(e) => updateContact(idx, "contactEmail", e.target.value)}
+
                     className={fieldControlClass}
                   />
                 </div>
@@ -1263,10 +1258,8 @@ const handleSaveClient = async () => {
                     type="tel"
                     inputMode="tel"
                     placeholder="+1 (438) 512-3245"
-                    value={contact.phone || ""}
-                    onChange={(e) =>
-                      updateContact(idx, "phone", formatUsPhoneInput(e.target.value))
-                    }
+                    value={contact.contactPhone || ""}
+onChange={(e) => updateContact(idx, "contactPhone", formatUsPhoneInput(e.target.value))}
                     className={fieldControlClass}
                   />
                 </div>
@@ -1295,11 +1288,11 @@ const handleSaveClient = async () => {
                     className={`w-full flex items-center gap-2 ${fieldControlClass}`}
                   >
                     <div className="flex-1 max-h-[28px] overflow-y-auto pr-1 text-left">
-                      {!contact.languages.length ? (
+                      {!contact.contactLanguages?.length ? (
                         <span className="text-gray-400 text-xs">Choose...</span>
                       ) : (
                         <div className="flex flex-wrap gap-1">
-                          {contact.languages.map((lang) => {
+                          {contact.contactLanguages.map((lang) => {
                             const code = lang.slice(0, 2).toUpperCase();
                             return (
                               <span
@@ -1328,7 +1321,7 @@ const handleSaveClient = async () => {
                   {activeLanguageContact === contact.id && (
                     <div className="absolute left-0 right-0 z-50 mt-1 rounded-lg border border-gray-200 bg-white/95 backdrop-blur-lg shadow-2xl max-h-48 overflow-y-auto">
                       {LANGUAGES.map((lang) => {
-                        const isSelected = contact.languages.includes(lang);
+const isSelected = contact.contactLanguages.includes(lang);
                         return (
                           <label
                             key={lang}
@@ -1340,9 +1333,9 @@ const handleSaveClient = async () => {
                               checked={isSelected}
                               onChange={() => {
                                 const newLangs = isSelected
-                                  ? contact.languages.filter((l) => l !== lang)
-                                  : [...contact.languages, lang];
-                                updateContact(idx, "languages", newLangs);
+  ? contact.contactLanguages.filter((l) => l !== lang)
+  : [...contact.contactLanguages, lang];
+updateContact(idx, "contactLanguages", newLangs);
                               }}
                             />
                             {lang}
@@ -1360,10 +1353,8 @@ const handleSaveClient = async () => {
                   </label>
                   <Input
                     type="date"
-                    value={contact.birthday || ""}
-                    onChange={(e) =>
-                      updateContact(idx, "birthday", e.target.value)
-                    }
+                   value={contact.contactBirthday || ""}
+onChange={(e) => updateContact(idx, "contactBirthday", e.target.value || null)}
                     className={fieldControlClass}
                   />
                 </div>
@@ -1379,13 +1370,11 @@ const handleSaveClient = async () => {
                         key={star}
                         size={18}
                         className={`cursor-pointer transition-colors ${
-                          star <= (contact.rating || 0)
+                         star <= (contact.contactRating || 0)
                             ? "fill-yellow-400 text-yellow-400"
                             : "text-gray-300 hover:text-yellow-300"
                         }`}
-                        onClick={() =>
-                          updateContact(idx, "rating", star)
-                        }
+                       onClick={() => updateContact(idx, "contactRating", star)}
                       />
                     ))}
                   </div>

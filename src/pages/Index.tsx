@@ -1049,15 +1049,15 @@ const saveTask = async () => {
     const companyId = localStorage.getItem("companyId");
 
     if (editingId) {
-      const res = await axios.put<TaskApi>(`/api/tasks/${editingId}`, dto, {
+      const res = await axios.put<TaskApi>(`/api/tasks/user/${editingId}`, dto, {
   params: { companyId },
 });
       const updated = mapApiTaskToUi(res.data);
       setTasks((prev) => prev.map((t) => (t.id === editingId ? updated : t)));
     } else {
-      const res = await axios.post<TaskApi>("/api/tasks", dto, {
+      const res = await axios.post<TaskApi>("/api/tasks/user", dto, {
   params: { companyId },
-});
+})
       const created = mapApiTaskToUi(res.data);
       setTasks((prev) => [created, ...prev]);
     }

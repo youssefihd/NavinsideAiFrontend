@@ -171,17 +171,19 @@ type Task = {
 };
 type ApiUser = { id: number; username: string }; // adjust to your AppUserDTO fields
 type ApiTask = {
-  id: string;
+  id: string; // controller uses String in path
   name: string;
-  priority: "low" | "medium" | "high"; // match your enum values if different
-  dueDate: string | null;              // "YYYY-MM-DD"
+  priority: "low" | "medium" | "high";
+  dueDate: string | null;
+
   remindMode: "days" | "hours" | "on";
   remindAmount?: number | null;
   remindOnDate?: string | null;
   remindOnTime?: string | null;
-  remindAt?: string | null;
-  assignedTo?: string | null;          // if backend returns username/id as string
+
+  assignedTo?: string | null; // username or id string (depends on backend)
 };
+
 
 /* ---------------------------------
    UI shells
@@ -260,11 +262,13 @@ function PageHeader({
 }) {
   const [openDocs, setOpenDocs] = useState(false);
   const [saving, setSaving] = useState(false);
+const navigate = useNavigate();
 
   const handleSaveClick = async () => {
     setSaving(true);
     try {
       await onSave();
+       navigate("/loads"); 
       setTimeout(() => setSaving(false), 1000);
     } catch {
       setSaving(false);
@@ -1816,16 +1820,24 @@ const fetchCompanyUsers = useCallback(async () => {
 
 const fetchTasks = useCallback(async () => {
   if (!companyId) return;
+
+  const loadId = autoSaveIdRef.current ?? id;
+  if (!loadId) {
+    setTasks([]);
+    return;
+  }
+
   setIsLoadingTasks(true);
   try {
-    // If your backend supports filtering by loadId, pass it too.
-    // params: { companyId, loadId: autoSaveIdRef.current ?? id }
-    const res = await api.get("/api/tasks", { params: { companyId, loadId: id }});
+    const res = await api.get(`/api/tasks/load/${loadId}`, {
+      params: { companyId },
+    });
     setTasks(Array.isArray(res.data) ? res.data : []);
   } finally {
     setIsLoadingTasks(false);
   }
-}, [companyId]);
+}, [companyId, id]);
+
 
 const fetchConsignees = async (q?: string) => {
   if (!companyId) return;
@@ -1893,8 +1905,15 @@ const saveTaskToApi = async () => {
     toast({ title: "Missing companyId", variant: "destructive" });
     return;
   }
+
+  const loadId = autoSaveIdRef.current ?? id;
+  if (!loadId) {
+    toast({ title: "Create the load first", description: "Save the load before adding tasks.", variant: "destructive" });
+    return;
+  }
+
   if (!taskName.trim()) {
-    toast({ title: "Task name required", description: "Please enter a name" });
+    toast({ title: "Task name required", description: "Please enter a name", variant: "destructive" });
     return;
   }
 
@@ -1906,20 +1925,44 @@ const saveTaskToApi = async () => {
     remindAmount: taskMode !== "on" ? Number(taskAmount || 0) : null,
     remindOnDate: taskMode === "on" ? (taskOnDate || null) : null,
     remindOnTime: taskMode === "on" ? (taskOnTime || "09:00") : null,
-   assignedTo: taskAssigneeId ?? null, // adapt if backend expects ID/username
-    // OPTIONAL if you want tasks linked to a load:
-    // loadId: autoSaveIdRef.current ?? id
+    assignedTo: taskAssigneeId ?? null, // keep as string if your backend expects username/id string
   };
 
   try {
-    await api.post("/api/tasks", payload, { params: { companyId } });
-    toast({ title: "Saved", description: "Task saved." });
+    if (taskEditingId) {
+      await api.put(`/api/tasks/${taskEditingId}`, payload, {
+        params: { companyId, loadId },
+      });
+      toast({ title: "Updated", description: "Task updated." });
+    } else {
+      await api.post(`/api/tasks`, payload, {
+        params: { companyId, loadId },
+      });
+      toast({ title: "Saved", description: "Task created." });
+    }
+
     resetTaskDraft();
-    await fetchTasks(); // refresh list
+    await fetchTasks();
   } catch (e: any) {
     toast({
       title: "Error",
       description: e?.response?.data?.message || "Failed to save task",
+      variant: "destructive",
+    });
+  }
+};
+
+const deleteTask = async (taskId: string) => {
+  if (!companyId) return;
+
+  try {
+    await api.delete(`/api/tasks/${taskId}`, { params: { companyId } });
+    toast({ title: "Deleted", description: "Task removed." });
+    await fetchTasks();
+  } catch (e: any) {
+    toast({
+      title: "Error",
+      description: e?.response?.data?.message || "Failed to delete task",
       variant: "destructive",
     });
   }
@@ -2021,20 +2064,19 @@ const saveTaskToApi = async () => {
           
 <AutocompleteInput
   label={t("client")}
-  suggestions={clients.map((c) => ({
-    id: c.id,
-    label: c.name, // ✅ FIX
-  }))}
+  suggestions={clients.map((c) => ({ id: c.id, label: c.clientCompanyName }))}
+
   value={
-    form.clientId
-      ? {
-          id: form.clientId,
-          label: clients.find((c) => c.id === form.clientId)?.name || form.clientName,
-        }
-      : form.clientName
-      ? { id: null, label: form.clientName }
-      : null
-  }
+  form.clientId
+    ? {
+        id: form.clientId,
+        label: clients.find((c) => c.id === form.clientId)?.clientCompanyName || form.clientName,
+      }
+    : form.clientName
+    ? { id: null, label: form.clientName }
+    : null
+}
+
   onInputChange={(text) => {
      
 
@@ -2046,13 +2088,14 @@ const saveTaskToApi = async () => {
     }));
   }}
   onChange={(val) => {
-    const selected = clients.find((c) => c.id === val?.id);
-    updateForm((p: AnyObj) => ({
-      ...p,
-      clientId: selected?.id ?? null,
-      clientName: selected?.name ?? (val?.label ?? p.clientName), // ✅ FIX
-    }));
-  }}
+  const selected = clients.find((c) => c.id === val?.id);
+  updateForm((p: AnyObj) => ({
+    ...p,
+    clientId: selected?.id ?? null,
+    clientName: selected?.clientCompanyName ?? (val?.label ?? p.clientName),
+  }));
+}}
+
 />
 
           </div>
@@ -2666,19 +2709,19 @@ const saveTaskToApi = async () => {
             <SectionCard title={t("shipper")}>
               <AutocompleteInput
                 label={t("companyName")}
-              value={
+       value={
   form.shipperId
     ? {
         id: form.shipperId,
         label:
-          shippers.find((s) => s.id === form.shipperId)?.name
-          || form.shipperCompanyName
-          || "",
+          shippers.find((s) => s.id === form.shipperId)?.companyShipperName ||
+          form.shipperCompanyName ||
+          "",
       }
     : { id: null, label: form.shipperCompanyName || "" }
 }
 
-                suggestions={shippers.map((s) => ({ id: s.id, label: s.name }))}
+suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                 onInputChange={(text) => {
                   if (text.trim() === "") {
                     updateForm((p: AnyObj) => ({
@@ -2699,26 +2742,28 @@ const saveTaskToApi = async () => {
                     updateForm((p: AnyObj) => ({ ...p, shipperCompanyName: text, shipperId: null }));
                   }
                 }}
-                onChange={(val) => {
-                  setShipperSearchTerm(val.target.value)
-                  const selected = shippers.find((s) => s.id === val?.id);
-                  if (selected) {
-                    updateForm((p: AnyObj) => ({
-                      ...p,
-                      shipperId: selected.id,
-                      shipperCompanyName: selected.name,
-                      shipperContact: selected.contact ?? "",
-                      shipperPhoneNumber: selected.number ?? "",
-                      shipperEmail: selected.email ?? "",
-                      shipperAddress: selected.address ?? "",
-                      shipperCity: selected.city ?? "",
-                      shipperPostalCode: selected.postalCode ?? "",
-                      shipperProvince: selected.province ?? "",
-                      shipperCountry: selected.country ?? "",
-                      shippingHours: p.shippingHours || "",
-                    }));
-                  }
-                }}
+               onChange={(val) => {
+  setShipperSearchTerm(val?.label ?? "");
+
+  const selected = shippers.find((s) => s.id === val?.id);
+  if (selected) {
+    updateForm((p: AnyObj) => ({
+      ...p,
+      shipperId: selected.id,
+      shipperCompanyName: selected.companyShipperName ?? "",
+      shipperContact: selected.companyShipperContact ?? "",
+      shipperPhoneNumber: selected.companyShipperNumber ?? "",
+      shipperEmail: selected.companyShipperEmail ?? "",
+      shipperAddress: selected.companyShipperAddress ?? "",
+      shipperCity: selected.companyShipperCity ?? "",
+      shipperPostalCode: selected.companyShipperPostalCode ?? "",
+      shipperProvince: selected.companyShipperProvince ?? "",
+      shipperCountry: selected.companyShipperCountry ?? "",
+      shippingHours: p.shippingHours || "",
+    }));
+  }
+}}
+
               />
               {/* Row 1: Pick-Up Date - Shipping Hours */}
               <div className="grid grid-cols-2 gap-3 mt-2">
@@ -2877,7 +2922,7 @@ const saveTaskToApi = async () => {
             <SectionCard title={t("consignee")}>
               <AutocompleteInput
                 label={t("companyName")}
-                suggestions={consignees.map((c) => ({ id: c.id, label: c.name }))}
+suggestions={consignees.map((c) => ({ id: c.id, label: c.consigneeCompanyName }))}
                 onInputChange={(text) => {
                    setConsigneeQuery(text); // ✅ THIS triggers the useEffect
                   if (text.trim() === "") {
@@ -2904,30 +2949,33 @@ value={
     ? {
         id: form.consigneeId,
         label:
-          selectedConsignee?.name
-          || form.consigneeCompanyName
-          || "",
+          selectedConsignee?.consigneeCompanyName ||
+          form.consigneeCompanyName ||
+          "",
       }
     : (form.consigneeCompanyName ? { id: null, label: form.consigneeCompanyName } : null)
-}               onChange={(val) => {
+}
+           onChange={(val) => {
   const c = consignees.find((x) => x.id === val?.id);
   if (c) {
     updateForm((p: AnyObj) => ({
       ...p,
       consigneeId: c.id,
-      consigneeCompanyName: c.name,
-      consigneeContact: c.contact ?? "",
-      consigneePhoneNumber: c.number ?? "",
-      consigneeEmail: c.email ?? "",
-      consigneeAddress: c.address ?? "",
-      consigneeCity: c.city ?? "",
-      consigneePostalCode: c.postalCode ?? "",
-      consigneeProvince: c.province ?? "",
-      consigneeCountry: c.country ?? "",
+      consigneeCompanyName: c.consigneeCompanyName ?? "",
+      consigneeEmail: c.consigneeCompanyemail ?? "",
+      consigneePhoneNumber: c.consigneeCompanynumber ?? "",
+      consigneeAddress: c.consigneeCompanyaddress ?? "",
+      consigneeCity: c.consigneeCompanycity ?? "",
+      consigneePostalCode: c.consigneeCompanypostalCode ?? "",
+      consigneeProvince: c.consigneeCompanyprovince ?? "",
+      consigneeCountry: c.consigneeCompanycountry ?? "",
+      // If you want a "contact" in the form, pick one:
+      consigneeContact: c.contactFullname ?? "",
       receivingHours: p.receivingHours || "",
     }));
-                  }
-                }}
+  }
+}}
+
               />
               {/* Row 1: Delivery Date - Receiving Hours */}
               <div className="grid grid-cols-2 gap-3 mt-2">
@@ -3147,13 +3195,7 @@ value={
 
         {/* Right Panel */}
         <div className="flex flex-col gap-4 text-sm">
-          {/* Assignments */}
-          <SectionCard title="Assignments">
-            <div className="grid gap-3">
-              <div>
-              </div>
-            </div>
-          </SectionCard>
+        
 
           {/* Updates */}
           <SectionCard
@@ -3215,7 +3257,7 @@ value={
             c.companyName || c.name,
             c.email && `📧 ${c.email}`,
             c.phone && `📞 ${c.phone}`,
-            c.dispatcher && `👤 ${c.dispatcher}`
+              c.contactFullname && `👤 ${c.contactFullname}`,
           ]
             .filter(Boolean)
             .join(' • ')
@@ -3255,25 +3297,28 @@ value={
             updateForm((p: AnyObj) => ({
               ...p,
               carrierId: carrier.id,
+              carrierContactPerson: carrier.contactFullname ?? "",
               carrierCompanyName: carrier.companyName || carrier.name || "",
               carrierDispatcher: carrier.dispatcher ?? "",
               carrierEmail: carrier.email ?? "",
               carrierAddress: carrier.address ?? "",
               carrierCompanyNumber: carrier.phone ?? "",
+              carrierCompanyRating: carrier.companyRating ?? null,
             }));
-            setCarrierRating(carrier.rating ?? 0);
+            setCarrierRating(carrier.companyRating ?? 0);
           } else {
             // User cleared selection
             updateForm((p: AnyObj) => ({
               ...p,
               carrierId: null,
               carrierCompanyName: "",
-              carrierDispatcher: "",
+             carrierContactPerson: "", 
               carrierEmail: "",
               carrierAddress: "",
               carrierCompanyNumber: "",
+             carrierCompanyRating: null,
             }));
-            setCarrierRating(0);
+          
           }
         }}
       />
@@ -3310,13 +3355,12 @@ value={
     {/* Contact Person */}
     <div>
       <label className="block text-xs font-medium mb-1">Contact Person</label>
-      <Input
-        name="carrierDispatcher"
-        value={form.carrierDispatcher || ""}
-        onChange={handleChange}
-        className="h-9"
-        placeholder="e.g. John Doe"
-      />
+    <Input
+  name="carrierContactPerson"
+  value={form.carrierContactPerson || ""}
+  onChange={handleChange}
+/>
+
     </div>
 
     {/* Overall rating (read-only) */}
@@ -3540,23 +3584,30 @@ value={
                 >
                   <div className="flex items-center justify-between">
                     <div className="font-medium text-gray-900">{tk.name}</div>
-                    <button
-                      onClick={() => {
-                        setTaskEditingId(tk.id);
-                        setTaskName(tk.name);
-                        setTaskAssigneeId(tk.assigneeId);
-                        setTaskPriority(tk.priority);
-                        setTaskDue(tk.due || "");
-                        setTaskMode(tk.remindMode);
-                        setTaskAmount(tk.remindAmount || 0);
-                        setTaskOnDate(tk.remindOnDate || "");
-                        setTaskOnTime(tk.remindOnTime || "09:00");
-                      }}
-                      className="text-xs text-blue-600 hover:underline"
-                    >
-                      Edit
-                    </button>
-                  </div>
+  <button
+    onClick={() => {
+      setTaskEditingId(tk.id);
+      setTaskName(tk.name);
+      setTaskAssigneeId(tk.assignedTo ?? null);
+      setTaskPriority(tk.priority);
+      setTaskDue(tk.dueDate ?? "");
+      setTaskMode(tk.remindMode);
+      setTaskAmount(tk.remindAmount || 0);
+      setTaskOnDate(tk.remindOnDate || "");
+      setTaskOnTime(tk.remindOnTime || "09:00");
+    }}
+    className="text-xs text-blue-600 hover:underline"
+  >
+    Edit
+  </button>
+
+  <button
+    onClick={() => deleteTask(tk.id)}
+    className="text-xs text-red-600 hover:underline"
+  >
+    Delete
+  </button>
+</div>
 
                   <div className="mt-1 text-xs text-gray-700 flex items-center gap-2 flex-wrap">
                     <span>{tk.due ? `Due: ${tk.due}` : "No due date"}</span>
@@ -3575,10 +3626,7 @@ value={
                     </span>
                     <span>•</span>
                     <span>
-                      {tk.assigneeId
-  ? companyUsers.find((u) => u.id === tk.assigneeId)?.username
-  : "Unassigned"
-}
+                  {tk.assignedTo ? tk.assignedTo : "Unassigned"}
                     </span>
                   </div>
                 </li>
