@@ -1,5 +1,5 @@
-// FILE: src/pages/Partners-Clients.tsx
-// NOTE: Phase 1 implemented here: shipper suggest + select -> autofill
+// FILE: src/pages/Partners-Shippers.tsx
+// Phase 1: Shipper suggest + select -> autofill + create/update (single-contact DTO compatible)
 
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -27,7 +27,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Eye, FileText, MapPin, Plus, Star, Save, Search } from "lucide-react";
+import { Eye, FileText, MapPin, Plus, Save, Search, Star } from "lucide-react";
 
 import AutocompleteInput from "@/components/common/AutoCompleteInput";
 
@@ -37,24 +37,32 @@ import AutocompleteInput from "@/components/common/AutoCompleteInput";
 
 type Contact = {
   id: string;
-  firstName: string;
-  lastName: string;
+  fullName: string;
+  role: string;
   email: string;
   phone: string;
   languages: string[];
-  birthday: string;
+  birthday: string; // yyyy-mm-dd
   rating: number;
 };
 
-type Company = {
+type ShipperContactDTO = {
+  id?: number; // optional (backend may generate)
+  contactFullname?: string;
+  contactRole?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  contactLanguages?: string[]; // or "contactLanguage" if your entity uses single string
+  contactBirthday?: string | null; // ISO yyyy-mm-dd
+  contactRating?: number;
+};
+type ShipperCompanyForm = {
   name: string;
   phone: string;
-  email: string; // ✅ FIX: added
-  website: string; // ✅ FIX: added
-  city: string;              // ✅ ADD
+  email: string;
+  website: string;
+  city: string;
 
-  companyRating: number;      // ✅ ADD (maps to companyRating)
-  companyRatingComment: string;
   address1: string;
   address2?: string;
   province: string;
@@ -66,16 +74,14 @@ type Company = {
   arPhone: string;
   paymentTerms: string;
 
-  roles: {
-    Consignee: boolean;
-    Client: boolean;
-  };
+  companyRating: number;
+  companyRatingComment: string;
 };
 
 type LoadRow = {
-  id: string; // loadId
-  Consignee: string;
-  Client: string;
+  id: string;
+  shipper: string;
+  client: string;
   profit: number;
   dateISO: string;
 };
@@ -89,19 +95,13 @@ type Comment = {
   text: string;
 };
 
-type ClientFormSnapshot = {
-  company: Company;
-  contacts: Contact[];
-  rating: number;
-};
+// Backend DTO (matches your current Shipper entity/DTO with single-contact fields)
 
-// What your backend returns from /api/shippers/*
 type ShipperDTO = {
-  id: number;
+  id?: number;
   companyShipperName: string;
   companyShipperAddress?: string;
   companyShipperCity?: string;
-  companyShipperState?: string;
   companyShipperNumber?: string;
   companyShipperContact?: string;
   companyShipperEmail?: string;
@@ -109,35 +109,30 @@ type ShipperDTO = {
   companyShipperPostalCode?: string;
   companyShipperProvince?: string;
   companyShipperCountry?: string;
+
   arContactName?: string;
   arEmail?: string;
   arPhone?: string;
   paymentTerms?: string;
-  contactFullname?: string;
-  contactRole?: string;
-  contactEmail?: string;
-  contactPhone?: string;
-  contactLanguage?: string;
-  contactBirthday?: string;
-  contactRating?: number;
+
+  contacts: ShipperContactDTO[]; // ✅ LIST
   companyRating?: number;
   companyRatingComment?: string;
 };
 
-type SuggestionItem = { id: number; label: string };
+type SuggestionItem = { id: number | string; label: string };
 
 /* -----------------------------
   Builders
 ------------------------------*/
 
-const buildDefaultCompany = (): Company => ({
+const buildDefaultCompany = (): ShipperCompanyForm => ({
   name: "",
   phone: "",
   email: "",
   website: "",
-city: "",
-  companyRating: 0,            // ✅
-  companyRatingComment: "",
+  city: "",
+
   address1: "",
   address2: "",
   province: "",
@@ -149,13 +144,11 @@ city: "",
   arPhone: "",
   paymentTerms: "",
 
-  roles: {
-    Consignee: false,
-    Client: false,
-  },
+  companyRating: 0,
+  companyRatingComment: "",
 });
 
-const buildBlankSearchCompany = (): Company => ({
+const buildBlankSearchCompany = (): ShipperCompanyForm => ({
   ...buildDefaultCompany(),
   country: "",
 });
@@ -166,11 +159,11 @@ function uid(prefix = "id") {
 
 const buildContact = (): Contact => ({
   id: uid("c"),
-  firstName: "",
-  lastName: "",
+  fullName: "",
+  role: "",
   email: "",
   phone: "",
-  languages: [] as string[],
+  languages: [],
   birthday: "",
   rating: 0,
 });
@@ -195,6 +188,15 @@ function dollars(n: number) {
 /* -----------------------------
   Helpers
 ------------------------------*/
+
+const normalizeCountry = (raw?: string | null): "Canada" | "USA" | "" => {
+  const v = (raw ?? "").trim().toUpperCase();
+  if (["CANADA", "CA"].includes(v)) return "Canada";
+  if (["USA", "US", "UNITED STATES", "UNITED STATES OF AMERICA"].includes(v)) return "USA";
+  return "";
+};
+
+const normalizeProvince = (raw?: string | null) => (raw ?? "").trim();
 
 const formatUsPhoneInput = (value: string) => {
   const digits = value.replace(/\D/g, "");
@@ -236,27 +238,9 @@ const truckLoaderCSS = `
 `;
 
 const mockLoads: LoadRow[] = [
-  {
-    id: "NI-10293",
-    Consignee: "Acme Foods - Chicago, IL",
-    Client: "FreshMart DC - Toronto, ON",
-    profit: 548.25,
-    dateISO: "2025-11-01",
-  },
-  {
-    id: "NI-10212",
-    Consignee: "Maple Packing - Montreal, QC",
-    Client: "Cost-Plus DC - Boston, MA",
-    profit: 421.0,
-    dateISO: "2025-10-21",
-  },
-  {
-    id: "NI-10177",
-    Consignee: "Green Farms - Waterloo, ON",
-    Client: "City Grocers - Buffalo, NY",
-    profit: 389.5,
-    dateISO: "2025-10-10",
-  },
+  { id: "NI-10293", shipper: "Acme Foods - Chicago, IL", client: "FreshMart DC - Toronto, ON", profit: 548.25, dateISO: "2025-11-01" },
+  { id: "NI-10212", shipper: "Maple Packing - Montreal, QC", client: "Cost-Plus DC - Boston, MA", profit: 421.0, dateISO: "2025-10-21" },
+  { id: "NI-10177", shipper: "Green Farms - Waterloo, ON", client: "City Grocers - Buffalo, NY", profit: 389.5, dateISO: "2025-10-10" },
 ];
 
 const mockDocs = ["Invoice", "POD", "Bill of Lading", "Load Confirmation"];
@@ -265,395 +249,310 @@ const mockDocs = ["Invoice", "POD", "Bill of Lading", "Load Confirmation"];
   Component
 ------------------------------*/
 
-export default function PartnersClients() {
-  // TODO: Replace with real tenant/companyId (from auth/store)
+export default function PartnersShippers() {
+  const fieldControlClass =
+    "h-11 w-full rounded-xl border border-slate-200/70 bg-white/95 px-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:ring-sky-100";
 
-  /* ---------------------------------
-    Company state (used as shipper form in Phase 1)
-  ---------------------------------- */
-  const [company, setCompany] = useState<Company>(() => buildDefaultCompany());
-   const companyId = localStorage.getItem("companyId") || undefined;
-  /* ---------------------------------
-    Shipper autocomplete state (Phase 1)
-  ---------------------------------- */
+  const LANGUAGES = ["English", "Mandarin", "Spanish", "Arabic", "French", "Hindi"];
+
+  // tenant/companyId
+  const companyId = useMemo(() => localStorage.getItem("companyId") || "", []);
+
+  // Form state
+  const [company, setCompany] = useState<ShipperCompanyForm>(() => buildDefaultCompany());
+  const [contacts, setContacts] = useState<Contact[]>(() => [buildContact()]);
+
+  // Rating/comments feed (UI only; you can wire later)
+  const [comments, setComments] = useState<Comment[]>([
+    { id: uid("cm"), company: "Aurora Produce Group", author: "Lena M.", rating: 5, atISO: "2025-10-29T14:25:00Z", text: "On-time payer. Prefers email invoices by Friday EOD." },
+    { id: uid("cm"), company: "Summit Cold Chain", author: "Andre M.", rating: 4, atISO: "2025-10-12T10:05:00Z", text: "Requests PODs in the same email as invoices. Flexible dock as long as carrier calls ahead." },
+    { id: uid("cm"), company: "Greenleaf Organics", author: "Priya D.", rating: 3, atISO: "2025-09-18T08:40:00Z", text: "Payments slowed during Q3. Currently back on 35-day terms. Weekend pickup windows available." },
+  ]);
+  const [draftCompanyRatingComment, setDraftCompanyRatingComment] = useState("");
+
+  // Search mode snapshot
+  const [searchMode, setSearchMode] = useState(false);
+  const searchSnapshotRef = React.useRef<{ company: ShipperCompanyForm; contacts: Contact[]; rating: number } | null>(null);
+
+  // Autocomplete state
   const [shipperQuery, setShipperQuery] = useState("");
   const [shipperSuggestions, setShipperSuggestions] = useState<SuggestionItem[]>([]);
   const [selectedShipper, setSelectedShipper] = useState<SuggestionItem | null>(null);
   const [shipperLoading, setShipperLoading] = useState(false);
 
-React.useEffect(() => {
-  const q = shipperQuery.trim();
-  if (q.length < 2) {
-    setShipperSuggestions([]);
-    return;
-  }
-
-  const t = setTimeout(async () => {
-    try {
-        const companyId = localStorage.getItem("companyId") || undefined;
-           
-
-      const res = await api.get("/api/shippers/suggest", {
-        params: { companyId, q, limit: 10 },
-      });
-
-      setShipperSuggestions((res.data ?? []).map((s: any) => ({ id: s.id, label: s.companyShipperName || s.name })));
-    } catch (e) {
-      console.error("SUGGEST failed:", e);
-      setShipperSuggestions([]);
-    }
-  }, 250);
-
-  return () => clearTimeout(t);
-}, [shipperQuery, companyId]);
-
-const normalizeCountry = (raw?: string | null): "Canada" | "USA" | "" => {
-  const v = (raw ?? "").trim().toUpperCase();
-
-  if (["CANADA", "CA"].includes(v)) return "Canada";
-  if (["USA", "US", "UNITED STATES", "UNITED STATES OF AMERICA"].includes(v)) return "USA";
-
-  return "";
-};
-
-  const loadShipperDetailsAndAutofill = async (id: number) => {
-       const companyId = localStorage.getItem("companyId") || undefined;
-    const res = await api.get<ShipperDTO>(`/api/shippers/${id}`, {
-      params: { companyId },
-    });
-
-    const dto = res.data;
-const normalizedCountry = normalizeCountry(dto.companyShipperCountry);
-    // Autofill the form - company fields
-    setCompany((c) => ({
-      ...c,
-      name: dto.companyShipperName ?? c.name,
-      city: dto.companyShipperCity ?? c.city,
-  companyRating: dto.companyRating ?? c.companyRating,
-  companyRatingComment: dto.companyRatingComment ?? c.companyRatingComment,
-      phone: dto.companyShipperNumber ?? c.phone,
-      email: dto.companyShipperEmail ?? c.email,
-      website: dto.companyShipperWebsite ?? c.website,
-      address1: dto.companyShipperAddress ?? c.address1,
-      province: dto.companyShipperProvince ?? dto.companyShipperState ?? c.province,
-      postalCode: dto.companyShipperPostalCode ?? c.postalCode,
-      country: normalizedCountry || c.country,
-      arContactName: dto.arContactName ?? c.arContactName,
-      arEmail: dto.arEmail ?? c.arEmail,
-      arPhone: dto.arPhone ?? c.arPhone,
-      paymentTerms: dto.paymentTerms ?? c.paymentTerms,
-    }));
-
-    // Autofill contact fields if available
-    if (dto.contactFullname || dto.contactEmail || dto.contactPhone) {
-      setContacts((prevContacts) => {
-        const newContact: Contact = {
-          id: uid("c"),
-          firstName: dto.contactFullname ?? "",
-          lastName: dto.contactRole ?? "",
-          email: dto.contactEmail ?? "",
-          phone: dto.contactPhone ?? "",
-          languages: dto.contactLanguage ? [dto.contactLanguage] : [],
-          birthday: dto.contactBirthday ?? "",
-          rating: dto.contactRating ?? 0,
-        };
-        // Replace first contact if it's empty, otherwise add new
-        if (prevContacts.length === 1 && !prevContacts[0].firstName && !prevContacts[0].email) {
-          return [newContact];
-        }
-        return [...prevContacts, newContact];
-      });
-    }
-
-  if (dto.companyRating != null) updateCompany("companyRating", dto.companyRating);
-
-    // Add rating comment if exists
-    if (dto.companyRatingComment) {
-      setComments((prev) => [
-        {
-          id: uid("cm"),
-          author: "System",
-          company: dto.companyShipperName,
-          rating: dto.companyRating ?? 0,
-          atISO: new Date().toISOString(),
-          text: dto.companyRatingComment,
-        },
-        ...prev,
-      ]);
-    }
-  };
-
-
-
-  /* ---------------------------------
-    Contacts
-  ---------------------------------- */
-  const LANGUAGES = ["English", "Mandarin", "Spanish", "Arabic", "French", "Hindi"];
-  const fieldControlClass =
-    "h-11 w-full rounded-xl border border-slate-200/70 bg-white/95 px-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:ring-sky-100";
-  const [contacts, setContacts] = useState<Contact[]>(() => [buildContact()]);
-  const [searchMode, setSearchMode] = useState(false);
-  const searchSnapshotRef = React.useRef<ClientFormSnapshot | null>(null);
+  // Contacts language dropdown tracking
   const [activeLanguageContact, setActiveLanguageContact] = useState<string | null>(null);
   const languageFieldRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
-  const [hoverConsignee, setHoverConsignee] = useState<string | null>(null);
+
+  // History hover
+  const [hoverShipper, setHoverShipper] = useState<string | null>(null);
   const [hoverClient, setHoverClient] = useState<string | null>(null);
 
-  const [roleConfirmOpen, setRoleConfirmOpen] = useState(false);
-  const [pendingRole, setPendingRole] = useState<"Consignee" | "Client" | null>(null);
-
+  // Close language dropdown on outside click
   React.useEffect(() => {
     if (!activeLanguageContact) return;
     const closeOnClickOutside = (event: MouseEvent) => {
       const field = languageFieldRefs.current[activeLanguageContact];
-      if (field && !field.contains(event.target as Node)) {
-        setActiveLanguageContact(null);
-      }
+      if (field && !field.contains(event.target as Node)) setActiveLanguageContact(null);
     };
     document.addEventListener("mousedown", closeOnClickOutside);
     return () => document.removeEventListener("mousedown", closeOnClickOutside);
   }, [activeLanguageContact]);
 
-  /* ---------------------------------
-    Rating + comments
-  ---------------------------------- */
-  const [comments, setComments] = useState<Comment[]>([
-    {
-      id: uid("cm"),
-      company: "Aurora Produce Group",
-      author: "Lena M.",
-      rating: 5,
-      atISO: "2025-10-29T14:25:00Z",
-      text: "On-time payer. Prefers email invoices by Friday EOD.",
-    },
-    {
-      id: uid("cm"),
-      company: "Summit Cold Chain",
-      author: "Andre M.",
-      rating: 4,
-      atISO: "2025-10-12T10:05:00Z",
-      text: "Requests PODs in the same email as invoices. Flexible dock as long as carrier calls ahead.",
-    },
-    {
-      id: uid("cm"),
-      company: "Greenleaf Organics",
-      author: "Priya D.",
-      rating: 3,
-      atISO: "2025-09-18T08:40:00Z",
-      text: "Payments slowed during Q3. Currently back on 35-day terms. Weekend pickup windows available.",
-    },
-  ]);
-const [draftCompanyRatingComment, setDraftCompanyRatingComment] = useState("");
+  // Suggest effect
+  React.useEffect(() => {
+    const q = shipperQuery.trim();
+    if (q.length < 2) {
+      setShipperSuggestions([]);
+      return;
+    }
+
+    const t = setTimeout(async () => {
+      try {
+        setShipperLoading(true);
+        const res = await api.get<ShipperDTO[]>("/api/shippers/suggest", {
+          params: { companyId, q, limit: 10 },
+        });
+
+        setShipperSuggestions(
+          (res.data ?? []).map((s) => ({
+            id: s.id,
+            label: s.companyShipperName || `Shipper #${s.id}`,
+          }))
+        );
+      } catch (e) {
+        console.error("Shipper suggest failed:", e);
+        setShipperSuggestions([]);
+      } finally {
+        setShipperLoading(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(t);
+  }, [shipperQuery, companyId]);
 
   /* ---------------------------------
-    Handlers
+    Mutators
   ---------------------------------- */
-  const updateCompany = <K extends keyof Company>(key: K, val: Company[K]) => {
+
+  const updateCompany = <K extends keyof ShipperCompanyForm>(key: K, val: ShipperCompanyForm[K]) => {
     setCompany((c) => ({ ...c, [key]: val }));
   };
 
-  const toggleRole = (role: "Consignee" | "Client") => {
-    setCompany((c) => {
-      const nextValue = !c.roles[role];
-      if (nextValue) {
-        setPendingRole(role);
-        setRoleConfirmOpen(true);
-        return c;
-      }
-      return { ...c, roles: { ...c.roles, [role]: false } };
-    });
-  };
-
-  const confirmRoleYes = () => {
-    if (!pendingRole) return;
-    setCompany((c) => ({ ...c, roles: { ...c.roles, [pendingRole]: true } }));
-    setRoleConfirmOpen(false);
-    setPendingRole(null);
-  };
-
-  const confirmRoleNo = () => {
-    setRoleConfirmOpen(false);
-    setPendingRole(null);
-  };
-
-  const updateContact = <K extends keyof Contact>(
-    idOrIndex: string | number,
-    key: K,
-    val: Contact[K]
-  ) => {
-    setContacts((arr) =>
-      typeof idOrIndex === "number"
-        ? arr.map((c, i) => (i === idOrIndex ? { ...c, [key]: val } : c))
-        : arr.map((c) => (c.id === idOrIndex ? { ...c, [key]: val } : c))
-    );
+  const updateContact = <K extends keyof Contact>(index: number, key: K, val: Contact[K]) => {
+    setContacts((arr) => arr.map((c, i) => (i === index ? { ...c, [key]: val } : c)));
   };
 
   const addContact = () => setContacts((arr) => [...arr, buildContact()]);
+  const removeContact = (id: string) => setContacts((arr) => (arr.length === 1 ? arr : arr.filter((c) => c.id !== id)));
 
 const submitComment = () => {
-  const text = draftCompanyRatingComment.trim();
+  const text = (company.companyRatingComment ?? "").trim();
   if (!text) return;
 
-  // persist to company (this is what you send to backend)
-  updateCompany("companyRatingComment", text);
-
-  // show in UI list
   setComments((arr) => [
     {
       id: uid("cm"),
-      author: "You",
-      company: company.name || "Navinside Client",
+      author: company.arContactName,
+      company: company.name || "Navinside Shipper",
       rating: company.companyRating || 0,
       atISO: new Date().toISOString(),
       text,
     },
     ...arr,
   ]);
-
-  // clear only the draft input
-  setDraftCompanyRatingComment("");
 };
 
 
-const handleSaveShipper = async () => {
-  try {
-    // Map to backend DTO structure
-    const dto = {
-      companyShipperName: company.name,
-      companyShipperAddress: company.address1,
-  companyShipperCity: company.city,            // ✅
-      companyShipperState: "",             // same
-      companyShipperNumber: company.phone,
-      companyShipperContact: "",           // if not in UI yet
-      companyShipperEmail: company.email,
-      companyShipperWebsite: company.website,
-      companyShipperPostalCode: company.postalCode,
-      companyShipperProvince: company.province,
-      companyShipperCountry: company.country,
-      arContactName: company.arContactName,
-      arEmail: company.arEmail,
-      arPhone: company.arPhone,
-      paymentTerms: company.paymentTerms,
-      // Contact information from first contact
-      contactFullname: contacts[0]?.firstName || "",
-      contactRole: contacts[0]?.lastName || "",
-      contactEmail: contacts[0]?.email || "",
-      contactPhone: contacts[0]?.phone || "",
-      contactLanguage: contacts[0]?.languages?.[0] || "",
-      contactBirthday: contacts[0]?.birthday || null,
-      contactRating: contacts[0]?.rating || 0,
-        companyRating: company.companyRating ?? 0,                 // ✅
-  companyRatingComment: company.companyRatingComment ?? "",
-    };
-   const companyId = localStorage.getItem("companyId") || undefined;
-    const res = await api.post("/api/shippers", dto, { params: { companyId } });
+  /* ---------------------------------
+    API: Load details + autofill
+  ---------------------------------- */
 
-    toast({ title: "Saved", description: `Shipper ID: ${res.data.id}` });
-  } catch (e: any) {
-    toast({ title: "Save failed", description: e?.message ?? "Error" });
-  }
+// ✅ Also update your autofill code to read dto.contacts instead of single fields:
+
+const loadShipperDetailsAndAutofill = async (id: number) => {
+  const res = await api.get<ShipperDTO>(`/api/shippers/${id}`, { params: { companyId } });
+  const dto = res.data;
+
+  setCompany((c) => ({
+    ...c,
+    name: dto.companyShipperName ?? c.name,
+    phone: dto.companyShipperNumber ?? c.phone,
+    email: dto.companyShipperEmail ?? c.email,
+    website: dto.companyShipperWebsite ?? c.website,
+    city: dto.companyShipperCity ?? c.city,
+
+    address1: dto.companyShipperAddress ?? c.address1,
+    province: dto.companyShipperProvince ?? c.province,
+    postalCode: dto.companyShipperPostalCode ?? c.postalCode,
+    country: dto.companyShipperCountry ?? c.country,
+
+    arContactName: dto.arContactName ?? c.arContactName,
+    arEmail: dto.arEmail ?? c.arEmail,
+    arPhone: dto.arPhone ?? c.arPhone,
+    paymentTerms: dto.paymentTerms ?? c.paymentTerms,
+
+    companyRating: dto.companyRating ?? c.companyRating,
+    companyRatingComment: dto.companyRatingComment ?? c.companyRatingComment,
+  }));
+
+  // ✅ map dto.contacts -> UI contacts
+  const mappedContacts: Contact[] =
+    (dto.contacts ?? []).length > 0
+      ? dto.contacts.map((ct, idx) => ({
+          id: `c_${id}_${idx}_${Math.random().toString(36).slice(2, 8)}`,
+          fullName: (ct as any).contactFullname ?? "",
+          role: (ct as any).contactRole ?? "",
+          email: (ct as any).contactEmail ?? "",
+          phone: (ct as any).contactPhone ?? "",
+          languages: (ct as any).contactLanguages ?? [],
+          birthday: (ct as any).contactBirthday ?? "",
+          rating: (ct as any).contactRating ?? 0,
+        }))
+      : [buildContact()];
+
+  setContacts(mappedContacts);
 };
 
+  /* ---------------------------------
+    API: Save
+  ---------------------------------- */
 
-  // ✅ FIX: ignore roles object so filters work correctly
+ const buildShipperDtoFromForm = (): Partial<ShipperDTO> => {
+  // ✅ map UI contacts[] -> DTO contacts[]
+  const contactsDto: ShipperContactDTO[] = (contacts ?? [])
+    .filter((c) => {
+      // keep only contacts that have at least one meaningful field
+      const hasAny =
+        (c.fullName ?? "").trim() ||
+        (c.role ?? "").trim() ||
+        (c.email ?? "").trim() ||
+        (c.phone ?? "").trim() ||
+        (c.birthday ?? "").trim() ||
+        (c.languages?.length ?? 0) > 0 ||
+        (c.rating ?? 0) > 0;
+
+      return Boolean(hasAny);
+    })
+    .map((c) => ({
+      contactFullname: (c.fullName ?? "").trim() || undefined,
+      contactRole: (c.role ?? "").trim() || undefined,
+      contactEmail: (c.email ?? "").trim() || undefined,
+      contactPhone: (c.phone ?? "").trim() || undefined,
+      contactLanguages: c.languages ?? [], // ✅ list
+      contactBirthday: (c.birthday ?? "").trim() ? c.birthday : null,
+      contactRating: c.rating ?? 0,
+    }));
+
+  return {
+    companyShipperName: company.name,
+    companyShipperAddress: company.address1,
+    companyShipperCity: company.city,
+    companyShipperNumber: company.phone,
+    companyShipperContact: "", // keep if you don't have UI for it yet
+    companyShipperEmail: company.email,
+    companyShipperWebsite: company.website,
+    companyShipperPostalCode: company.postalCode,
+    companyShipperProvince: company.province,
+    companyShipperCountry: company.country,
+
+    arContactName: company.arContactName,
+    arEmail: company.arEmail,
+    arPhone: company.arPhone,
+    paymentTerms: company.paymentTerms,
+
+    contacts: contactsDto, // ✅ THIS is the important change
+
+    companyRating: company.companyRating ?? 0,
+    companyRatingComment: company.companyRatingComment ?? "",
+  };
+};
+  const handleSaveShipper = async () => {
+    try {
+      const dto = buildShipperDtoFromForm();
+      const res = await api.post("/api/shippers", dto, { params: { companyId } });
+      toast({ title: "Saved", description: `Shipper ID: ${res.data?.id ?? "created"}` });
+    } catch (e: any) {
+      toast({ title: "Save failed", description: e?.response?.data?.message ?? e?.message ?? "Error" });
+    }
+  };
+
+  /* ---------------------------------
+    Search mode
+  ---------------------------------- */
+
   const companyHasFilters = useMemo(() => {
-    const { roles, ...rest } = company;
-    const baseHas = Object.values(rest).some(
-      (value) => (typeof value === "string" ? value.trim() : "").length > 0
-    );
-    const rolesHas = Object.values(roles).some(Boolean);
-    return baseHas || rolesHas;
+    const baseHas = Object.values(company).some((value) => (typeof value === "string" ? value.trim() : false));
+    const ratingHas = (company.companyRating ?? 0) > 0;
+    return baseHas || ratingHas;
   }, [company]);
 
-  const contactsHaveFilters = useMemo(
-    () =>
-      contacts.some((contact) => {
-        const baseFields = [
-          contact.firstName,
-          contact.lastName,
-          contact.email,
-          contact.phone,
-          contact.birthday,
-        ].some((value) => (value ?? "").trim().length > 0);
-        return baseFields || contact.languages.length > 0 || (contact.rating ?? 0) > 0;
-      }),
-    [contacts]
-  );
+  const contactsHaveFilters = useMemo(() => {
+    return contacts.some((c) => {
+      const baseFields = [c.fullName, c.role, c.email, c.phone, c.birthday].some((v) => (v ?? "").trim().length > 0);
+      return baseFields || c.languages.length > 0 || (c.rating ?? 0) > 0;
+    });
+  }, [contacts]);
 
-const searchFiltersFilled =
-  companyHasFilters || contactsHaveFilters || (company.companyRating ?? 0) > 0;
-  const hasPendingSearch = searchMode && searchFiltersFilled;
+  const searchFiltersFilled = companyHasFilters || contactsHaveFilters;
 
   const handleSearchClick = () => {
     if (!searchMode) {
       searchSnapshotRef.current = {
         company: { ...company },
         contacts: contacts.map(cloneContact),
-        rating,
+        rating: company.companyRating,
       };
       setCompany(buildBlankSearchCompany());
       setContacts([buildContact()]);
-      setRating(0);
-      setActiveLanguageContact(null);
       setSelectedShipper(null);
       setShipperQuery("");
       setShipperSuggestions([]);
+      setActiveLanguageContact(null);
       setSearchMode(true);
-      toast({
-        title: "Search mode activated",
-        description: "Fill any fields to filter, then press Submit to run the lookup.",
-      });
+      toast({ title: "Search mode activated", description: "Fill any fields to filter, then press Submit to run the lookup." });
       return;
     }
 
     if (!searchFiltersFilled) {
-      toast({
-        title: "Add filters",
-        description: "Enter at least one field before submitting your search.",
-      });
+      toast({ title: "Add filters", description: "Enter at least one field before submitting your search." });
       return;
     }
 
-    console.log("Submitting client search...", { company, contacts, rating });
-    toast({
-      title: "Search submitted",
-      description: "Filters sent to backend stub. Wire API to retrieve results.",
-    });
+    // You can wire this to your backend later
+    console.log("Submitting shipper search...", { company, contacts });
+    toast({ title: "Search submitted", description: "Filters logged (wire backend retrieval later)." });
   };
 
   const handleClearSearch = () => {
     if (!searchMode) return;
+
     const snapshot = searchSnapshotRef.current;
     if (snapshot) {
       setCompany({ ...snapshot.company });
       setContacts(snapshot.contacts.map(cloneContact));
-      setRating(snapshot.rating);
     } else {
       setCompany(buildDefaultCompany());
       setContacts([buildContact()]);
-      setRating(0);
     }
+
     setSearchMode(false);
     setActiveLanguageContact(null);
     setSelectedShipper(null);
     setShipperQuery("");
     setShipperSuggestions([]);
     searchSnapshotRef.current = null;
-    toast({
-      title: "Search cleared",
-      description: "Returned to full edit mode.",
-    });
+    toast({ title: "Search cleared", description: "Returned to full edit mode." });
   };
+
+  /* ---------------------------------
+    UI helpers
+  ---------------------------------- */
 
   const StaticStars = ({ value, size = 14 }: { value: number; size?: number }) => (
     <div className="flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map((idx) => (
-        <Star
-          key={idx}
-          size={size}
-          aria-hidden
-          className={idx <= value ? "fill-yellow-400 text-yellow-400" : "text-gray-300"}
-        />
+        <Star key={idx} size={size} aria-hidden className={idx <= value ? "fill-yellow-400 text-yellow-400" : "text-gray-300"} />
       ))}
     </div>
   );
@@ -661,74 +560,26 @@ const searchFiltersFilled =
   /* ---------------------------------
     Render
   ---------------------------------- */
+
   return (
     <>
       <style>{truckLoaderCSS}</style>
 
       <div className="space-y-8 w-full px-2 md:px-6">
-        {/* Role confirm */}
-        <Dialog open={roleConfirmOpen} onOpenChange={setRoleConfirmOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Confirm</DialogTitle>
-              <DialogDescription>
-                Are you sure you want to set this as{" "}
-                <span className="font-semibold text-slate-900">
-                  {pendingRole === "Consignee" ? "Consignee" : pendingRole === "Client" ? "Client" : ""}
-                </span>
-                ?
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="mt-2 flex justify-end gap-2">
-              <Button variant="outline" onClick={confirmRoleNo}>
-                No
-              </Button>
-              <Button className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={confirmRoleYes}>
-                Yes
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-
         {/* Company + Rating */}
         <div className="grid md:grid-cols-3 gap-6">
-          {/* Left */}
+          {/* Left: Company form */}
           <Card className="md:col-span-2 border-sky-100/60 bg-white/90 backdrop-blur">
             <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <CardTitle className="text-lg font-semibold">Company Details</CardTitle>
+              <CardTitle className="text-lg font-semibold">Shipper Details</CardTitle>
 
               <div className="flex flex-wrap items-center gap-2">
-                {/* Roles */}
-                <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2 py-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleRole("Consignee")}
-                    className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                      company.roles.Consignee ? "bg-emerald-600 text-white shadow-sm" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    Consignee
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => toggleRole("Client")}
-                    className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                      company.roles.Client ? "bg-emerald-600 text-white shadow-sm" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    Client
-                  </button>
-                </div>
-
-                {/* Search mode */}
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   onClick={handleSearchClick}
-                  disabled={searchMode && !hasPendingSearch}
+                  disabled={searchMode && !searchFiltersFilled}
                   className={`border-sky-200 font-semibold transition-all duration-500 ${
                     searchMode
                       ? "bg-gradient-to-r from-amber-200/80 via-yellow-200/80 to-amber-100/90 text-amber-900 shadow-[0_0_12px_rgba(251,191,36,0.45)] hover:from-amber-200 hover:to-amber-50 border-amber-200"
@@ -740,21 +591,12 @@ const searchFiltersFilled =
                 </Button>
 
                 {searchMode && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={handleClearSearch}
-                    className="text-xs font-semibold text-amber-700 hover:text-amber-900"
-                  >
+                  <Button type="button" size="sm" variant="ghost" onClick={handleClearSearch} className="text-xs font-semibold text-amber-700 hover:text-amber-900">
                     Clear
                   </Button>
                 )}
 
-                <Button
-                  className="gap-2 rounded-lg bg-gradient-to-r from-sky-600 to-violet-600 text-white hover:brightness-110"
-                  onClick={handleSaveShipper}
-                >
+                <Button className="gap-2 rounded-lg bg-gradient-to-r from-sky-600 to-violet-600 text-white hover:brightness-110" onClick={handleSaveShipper}>
                   <Save className="h-4 w-4" />
                   Save
                 </Button>
@@ -763,20 +605,14 @@ const searchFiltersFilled =
 
             <CardContent className="space-y-6">
               <div className="grid md:grid-cols-2 gap-4">
-                {/* ✅ CHANGE: Company name -> AutocompleteInput wired to /api/shippers/suggest */}
+                {/* Company name autocomplete */}
                 <div>
                   <AutocompleteInput
                     label="Company name"
-                  value={
-  selectedShipper
-    ? { id: selectedShipper.id, label: selectedShipper.label }
-    : { id: "", label: company.name }
-}
-
+                    value={selectedShipper ? { id: selectedShipper.id, label: selectedShipper.label } : { id: "", label: company.name }}
                     suggestions={shipperSuggestions}
                     placeholder={shipperLoading ? "Searching..." : "Start typing shipper name..."}
                     onInputChange={(text: string) => {
-                       console.log("INPUT CHANGE:", text);
                       setShipperQuery(text);
                       setSelectedShipper(null);
                       updateCompany("name", text);
@@ -788,24 +624,14 @@ const searchFiltersFilled =
 
                       try {
                         await loadShipperDetailsAndAutofill(id);
-                        toast({
-                          title: "Shipper loaded",
-                          description: "Autofilled from existing shipper.",
-                        });
+                        toast({ title: "Shipper loaded", description: "Autofilled from existing shipper." });
                       } catch (e: any) {
-                        toast({
-                          title: "Could not load shipper",
-                          description: e?.message ?? "Try again.",
-                        });
+                        toast({ title: "Could not load shipper", description: e?.message ?? "Try again." });
                       }
                     }}
                     onCreate={(name: string) => {
-                      // Phase 2 hook
                       updateCompany("name", name);
-                      toast({
-                        title: "Not found",
-                        description: `Create new shipper "${name}" (Phase 2).`,
-                      });
+                      toast({ title: "Not found", description: `Create new shipper "${name}" (Phase 2).` });
                     }}
                   />
                 </div>
@@ -815,90 +641,55 @@ const searchFiltersFilled =
                   <Input
                     placeholder="+1 (555) 555-5555"
                     value={company.phone}
-                    onChange={(e) => updateCompany("phone", e.target.value)}
+                    onChange={(e) => updateCompany("phone", formatUsPhoneInput(e.target.value))}
                     className={fieldControlClass}
                   />
                 </div>
 
                 <div>
                   <label className="text-sm font-medium text-gray-700">Address</label>
-                  <Input
-                    placeholder="Street address"
-                    value={company.address1}
-                    onChange={(e) => updateCompany("address1", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input placeholder="Street address" value={company.address1} onChange={(e) => updateCompany("address1", e.target.value)} className={fieldControlClass} />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-  {/* City */}
-  <div>
-    <label className="text-sm font-medium text-gray-700">City</label>
-    <Input
-      placeholder="e.g., Montreal"
-      value={company.city}
-      onChange={(e) => updateCompany("city", e.target.value)}
-      className={fieldControlClass}
-    />
-  </div>
+                  <div>
+                    <label className="text-sm font-medium text-gray-700">City</label>
+                    <Input placeholder="e.g., Montreal" value={company.city} onChange={(e) => updateCompany("city", e.target.value)} className={fieldControlClass} />
+                  </div>
 
-  {/* Province / State */}
-  <div>
-    <label className="text-sm font-medium text-gray-700">Province / State</label>
-    <select
-      value={company.province}
-      onChange={(e) => updateCompany("province", e.target.value)}
-      className={`${fieldControlClass} appearance-none`}
-    >
-      <option value="">Select...</option>
-      {company.country === "Canada"
-        ? ["Alberta","British Columbia","Manitoba","New Brunswick","Newfoundland and Labrador","Nova Scotia","Ontario","Prince Edward Island","Quebec","Saskatchewan"]
-            .map((prov) => <option key={prov} value={prov}>{prov}</option>)
-        : ["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"]
-            .map((state) => <option key={state} value={state}>{state}</option>)}
-    </select>
-  </div>
-</div>
-
-                {/* ✅ FIX: email input now uses company.email (not address1) */}
-                <div>
-                  <label className="text-sm font-medium text-gray-700">Company Email</label>
-                  <Input
-                    placeholder="e.g., support@navinside.ai"
-                    value={company.email}
-                    onChange={(e) => updateCompany("email", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <div>
+                    <label className="text-sm font-medium text-gray-700">Province / State</label>
+                    <select value={company.province} onChange={(e) => updateCompany("province", e.target.value)} className={`${fieldControlClass} appearance-none`}>
+                      <option value="">Select...</option>
+                      {company.country === "Canada"
+                        ? ["Alberta","British Columbia","Manitoba","New Brunswick","Newfoundland and Labrador","Nova Scotia","Ontario","Prince Edward Island","Quebec","Saskatchewan"].map((prov) => (
+                            <option key={prov} value={prov}>{prov}</option>
+                          ))
+                        : ["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"].map((state) => (
+                            <option key={state} value={state}>{state}</option>
+                          ))}
+                    </select>
+                  </div>
                 </div>
 
-                {/* ✅ FIX: website input now uses company.website */}
+                <div>
+                  <label className="text-sm font-medium text-gray-700">Company Email</label>
+                  <Input placeholder="e.g., support@navinside.ai" value={company.email} onChange={(e) => updateCompany("email", e.target.value)} className={fieldControlClass} />
+                </div>
+
                 <div>
                   <label className="text-sm font-medium text-gray-700">Website</label>
-                  <Input
-                    placeholder="e.g., https://navinside.ai"
-                    value={company.website}
-                    onChange={(e) => updateCompany("website", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input placeholder="e.g., https://navinside.ai" value={company.website} onChange={(e) => updateCompany("website", e.target.value)} className={fieldControlClass} />
                 </div>
 
                 <div>
                   <label className="text-sm font-medium text-gray-700">Postal Code / ZIP</label>
-                  <Input
-                    placeholder="e.g., M5V 2T6"
-                    value={company.postalCode}
-                    onChange={(e) => updateCompany("postalCode", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input placeholder="e.g., M5V 2T6" value={company.postalCode} onChange={(e) => updateCompany("postalCode", e.target.value)} className={fieldControlClass} />
                 </div>
 
                 <div>
                   <label className="text-sm font-medium text-gray-700">Country</label>
-                  <select
-                    value={company.country}
-                    onChange={(e) => updateCompany("country", e.target.value)}
-                    className={`${fieldControlClass} appearance-none`}
-                  >
+                  <select value={company.country} onChange={(e) => updateCompany("country", e.target.value)} className={`${fieldControlClass} appearance-none`}>
                     <option value="">Select...</option>
                     <option value="Canada">Canada</option>
                     <option value="USA">USA</option>
@@ -912,38 +703,21 @@ const searchFiltersFilled =
               <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
                 <div className="md:col-span-2">
                   <label className="text-sm font-medium text-gray-700">A/R Contact Name</label>
-                  <Input
-                    value={company.arContactName}
-                    onChange={(e) => updateCompany("arContactName", e.target.value)}
-                    className={fieldControlClass}
-                    placeholder="e.g., Sam Ouhsaine"
-                  />
+                  <Input value={company.arContactName} onChange={(e) => updateCompany("arContactName", e.target.value)} className={fieldControlClass} placeholder="e.g., Sam Ouhsaine" />
                 </div>
 
                 <div>
                   <label className="text-sm font-medium text-gray-700">A/R Email</label>
-                  <Input
-                    type="email"
-                    placeholder="ar@company.com"
-                    value={company.arEmail}
-                    onChange={(e) => updateCompany("arEmail", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input type="email" placeholder="ar@company.com" value={company.arEmail} onChange={(e) => updateCompany("arEmail", e.target.value)} className={fieldControlClass} />
                 </div>
 
                 <div>
                   <label className="text-sm font-medium text-gray-700">A/R Phone</label>
-                  <Input
-                    placeholder="+1 (555) 555-5555"
-                    value={company.arPhone}
-                    onChange={(e) => updateCompany("arPhone", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input placeholder="+1 (555) 555-5555" value={company.arPhone} onChange={(e) => updateCompany("arPhone", formatUsPhoneInput(e.target.value))} className={fieldControlClass} />
                 </div>
 
                 <div>
                   <label className="text-sm font-medium text-gray-700">Payment Terms</label>
-
                   <div className="relative">
                     <Input
                       type="number"
@@ -959,7 +733,6 @@ const searchFiltersFilled =
                       }}
                       className={`${fieldControlClass} pr-14`}
                     />
-
                     <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-sm font-medium text-gray-500">
                       {(() => {
                         const n = parseInt(company.paymentTerms.replace(/\D/g, ""), 10);
@@ -981,27 +754,22 @@ const searchFiltersFilled =
             <CardContent className="space-y-4">
               <div className="flex flex-col items-center text-center">
                 <div className="mb-2">
+                  <StaticStars value={company.companyRating || 0} size={18} />
+                  <div className="text-sm text-gray-600">{company.companyRating ? `${company.companyRating}/5 stars` : "No rating yet"}</div>
+                </div>
 
-
-<StaticStars value={company.companyRating || 0} size={18} />
-<div className="text-sm text-gray-600">
-  {company.companyRating ? `${company.companyRating}/5 stars` : "No rating yet"}
-</div>
-</div>
-<div className="flex items-center justify-center gap-1">
-  {[1,2,3,4,5].map((star) => (
-    <Star
-      key={star}
-      size={22}
-      className={`cursor-pointer transition-colors ${
-        star <= (company.companyRating || 0)
-          ? "fill-yellow-400 text-yellow-400"
-          : "text-gray-300 hover:text-yellow-300"
-      }`}
-      onClick={() => updateCompany("companyRating", star)}
-    />
-  ))}
-</div>
+                <div className="flex items-center justify-center gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      size={22}
+                      className={`cursor-pointer transition-colors ${
+                        star <= (company.companyRating || 0) ? "fill-yellow-400 text-yellow-400" : "text-gray-300 hover:text-yellow-300"
+                      }`}
+                      onClick={() => updateCompany("companyRating", star)}
+                    />
+                  ))}
+                </div>
 
                 <div className="text-xs text-gray-400">Rating syncs automatically once loads deliver.</div>
               </div>
@@ -1015,6 +783,22 @@ const searchFiltersFilled =
                 </div>
 
                 <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
+                  {(company.companyRatingComment ?? "").trim() && (
+  <div className="rounded-xl border border-slate-100 bg-white/80 p-3 shadow-sm">
+    <div className="flex flex-wrap items-center justify-between text-xs text-gray-500">
+      <span className="font-semibold text-gray-700">{company.name || "Navinside Shipper"}</span>
+      <span>{company.arContactName}</span>
+    </div>
+    <div className="mt-1 flex items-center gap-2">
+      <StaticStars value={company.companyRating || 0} size={14} />
+      <span className="text-[10px] text-gray-400">{new Date().toLocaleDateString()}</span>
+    </div>
+    <p className="mt-1 text-sm leading-snug text-gray-800">
+      {company.companyRatingComment}
+    </p>
+  </div>
+)}
+
                   {comments.map((c) => (
                     <div key={c.id} className="rounded-xl border border-slate-100 bg-white/80 p-3 shadow-sm">
                       <div className="flex flex-wrap items-center justify-between text-xs text-gray-500">
@@ -1023,9 +807,7 @@ const searchFiltersFilled =
                       </div>
                       <div className="mt-1 flex items-center gap-2">
                         <StaticStars value={c.rating} size={14} />
-                        <span className="text-[10px] text-gray-400">
-                          {new Date(c.atISO).toLocaleDateString()}
-                        </span>
+                        <span className="text-[10px] text-gray-400">{new Date(c.atISO).toLocaleDateString()}</span>
                       </div>
                       <p className="mt-1 text-sm leading-snug text-gray-800">{c.text}</p>
                     </div>
@@ -1034,14 +816,12 @@ const searchFiltersFilled =
 
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-700">Add comment</label>
-    <Input
-  value={draftCompanyRatingComment}
-  onChange={(e) => setDraftCompanyRatingComment(e.target.value)}
+<Input
+  value={company.companyRatingComment}
+  onChange={(e) => updateCompany("companyRatingComment", e.target.value)}
   placeholder="Company rating comment..."
   className={fieldControlClass}
 />
-
-
                   <Button variant="outline" onClick={submitComment}>
                     Post
                   </Button>
@@ -1065,49 +845,26 @@ const searchFiltersFilled =
             {contacts.map((contact, idx) => (
               <div
                 key={contact.id || idx}
-                className="grid md:grid-cols-7 gap-3 items-start border border-sky-100/60 rounded-xl p-3 bg-white/80 shadow-sm"
+                className="grid md:grid-cols-8 gap-3 items-start border border-sky-100/60 rounded-xl p-3 bg-white/80 shadow-sm"
               >
                 <div>
                   <label className="text-xs font-medium text-gray-600">Full Name</label>
-                  <Input
-                    placeholder="First & Last name"
-                    value={contact.firstName || ""}
-                    onChange={(e) => updateContact(idx, "firstName", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input value={contact.fullName} onChange={(e) => updateContact(idx, "fullName", e.target.value)} className={fieldControlClass} placeholder="First & Last name" />
                 </div>
 
                 <div>
                   <label className="text-xs font-medium text-gray-600">Role</label>
-                  <Input
-                    placeholder="Logistics Director"
-                    value={contact.lastName || ""}
-                    onChange={(e) => updateContact(idx, "lastName", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input value={contact.role} onChange={(e) => updateContact(idx, "role", e.target.value)} className={fieldControlClass} placeholder="Logistics Director" />
                 </div>
 
                 <div>
                   <label className="text-xs font-medium text-gray-600">Email</label>
-                  <Input
-                    type="email"
-                    placeholder="contact@company.com"
-                    value={contact.email || ""}
-                    onChange={(e) => updateContact(idx, "email", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input type="email" value={contact.email} onChange={(e) => updateContact(idx, "email", e.target.value)} className={fieldControlClass} placeholder="contact@company.com" />
                 </div>
 
                 <div>
                   <label className="text-xs font-medium text-gray-600">Phone</label>
-                  <Input
-                    type="tel"
-                    inputMode="tel"
-                    placeholder="+1 (438) 512-3245"
-                    value={contact.phone || ""}
-                    onChange={(e) => updateContact(idx, "phone", formatUsPhoneInput(e.target.value))}
-                    className={fieldControlClass}
-                  />
+                  <Input type="tel" inputMode="tel" value={contact.phone} onChange={(e) => updateContact(idx, "phone", formatUsPhoneInput(e.target.value))} className={fieldControlClass} placeholder="+1 (438) 512-3245" />
                 </div>
 
                 {/* Languages */}
@@ -1143,13 +900,7 @@ const searchFiltersFilled =
                         </div>
                       )}
                     </div>
-                    <span
-                      className={`ml-auto text-gray-400 text-xs transition-transform ${
-                        activeLanguageContact === contact.id ? "rotate-180" : ""
-                      }`}
-                    >
-                      ▼
-                    </span>
+                    <span className={`ml-auto text-gray-400 text-xs transition-transform ${activeLanguageContact === contact.id ? "rotate-180" : ""}`}>▼</span>
                   </button>
 
                   {activeLanguageContact === contact.id && (
@@ -1163,9 +914,7 @@ const searchFiltersFilled =
                               className="accent-sky-500"
                               checked={isSelected}
                               onChange={() => {
-                                const newLangs = isSelected
-                                  ? contact.languages.filter((l) => l !== lang)
-                                  : [...contact.languages, lang];
+                                const newLangs = isSelected ? contact.languages.filter((l) => l !== lang) : [...contact.languages, lang];
                                 updateContact(idx, "languages", newLangs);
                               }}
                             />
@@ -1179,12 +928,7 @@ const searchFiltersFilled =
 
                 <div>
                   <label className="text-xs font-medium text-gray-600">Birthday</label>
-                  <Input
-                    type="date"
-                    value={contact.birthday || ""}
-                    onChange={(e) => updateContact(idx, "birthday", e.target.value)}
-                    className={fieldControlClass}
-                  />
+                  <Input type="date" value={contact.birthday} onChange={(e) => updateContact(idx, "birthday", e.target.value)} className={fieldControlClass} />
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -1194,22 +938,24 @@ const searchFiltersFilled =
                       <Star
                         key={star}
                         size={18}
-                        className={`cursor-pointer transition-colors ${
-                          star <= (contact.rating || 0)
-                            ? "fill-yellow-400 text-yellow-400"
-                            : "text-gray-300 hover:text-yellow-300"
-                        }`}
+                        className={`cursor-pointer transition-colors ${star <= (contact.rating || 0) ? "fill-yellow-400 text-yellow-400" : "text-gray-300 hover:text-yellow-300"}`}
                         onClick={() => updateContact(idx, "rating", star)}
                       />
                     ))}
                   </div>
+                </div>
+
+                <div className="flex items-end justify-end">
+                  <Button type="button" variant="ghost" className="text-xs text-red-600 hover:bg-red-50" onClick={() => removeContact(contact.id)} disabled={contacts.length === 1}>
+                    Remove
+                  </Button>
                 </div>
               </div>
             ))}
           </CardContent>
         </Card>
 
-        {/* History Table */}
+        {/* History Table (UI-only) */}
         <Card className="relative border-sky-100/60 bg-white/90 backdrop-blur">
           <CardHeader>
             <CardTitle className="text-lg font-semibold">Load History</CardTitle>
@@ -1220,7 +966,7 @@ const searchFiltersFilled =
                 <TableHeader>
                   <TableRow>
                     <TableHead>Load ID</TableHead>
-                    <TableHead>Consignee</TableHead>
+                    <TableHead>Shipper</TableHead>
                     <TableHead>Client</TableHead>
                     <TableHead className="text-right">Profit</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
@@ -1229,39 +975,35 @@ const searchFiltersFilled =
                 <TableBody>
                   {mockLoads.map((row) => {
                     const embedId = row.id.replace(/[^0-9]/g, "") || row.id;
-                    const ConsigneeMeta = splitCompanyLocation(row.Consignee);
-                    const ClientMeta = splitCompanyLocation(row.Client);
+                    const shipperMeta = splitCompanyLocation(row.shipper);
+                    const clientMeta = splitCompanyLocation(row.client);
                     return (
                       <TableRow key={row.id}>
                         <TableCell className="font-medium">
                           <div className="flex items-center gap-2">
                             <Badge variant="outline">{row.id}</Badge>
-                            <span className="text-xs text-gray-500">
-                              {new Date(row.dateISO).toLocaleDateString()}
-                            </span>
+                            <span className="text-xs text-gray-500">{new Date(row.dateISO).toLocaleDateString()}</span>
                           </div>
                         </TableCell>
 
                         <TableCell>
                           <span
-                            onMouseEnter={() => setHoverConsignee(row.id)}
-                            onMouseLeave={() => setHoverConsignee(null)}
+                            onMouseEnter={() => setHoverShipper(row.id)}
+                            onMouseLeave={() => setHoverShipper(null)}
                             className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
                           >
                             <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
                             <motion.span layout className="whitespace-nowrap">
                               <AnimatePresence initial={false} mode="popLayout">
                                 <motion.span
-                                  key={hoverConsignee === row.id ? "company" : "location"}
+                                  key={hoverShipper === row.id ? "company" : "location"}
                                   initial={{ opacity: 0, y: 4 }}
                                   animate={{ opacity: 1, y: 0 }}
                                   exit={{ opacity: 0, y: -4 }}
                                   transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
                                   className="inline-block"
                                 >
-                                  {hoverConsignee === row.id
-                                    ? ConsigneeMeta.company ?? ConsigneeMeta.location ?? "—"
-                                    : ConsigneeMeta.location ?? ConsigneeMeta.company ?? "—"}
+                                  {hoverShipper === row.id ? shipperMeta.company ?? shipperMeta.location ?? "—" : shipperMeta.location ?? shipperMeta.company ?? "—"}
                                 </motion.span>
                               </AnimatePresence>
                             </motion.span>
@@ -1285,9 +1027,7 @@ const searchFiltersFilled =
                                   transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
                                   className="inline-block"
                                 >
-                                  {hoverClient === row.id
-                                    ? ClientMeta.company ?? ClientMeta.location ?? "—"
-                                    : ClientMeta.location ?? ClientMeta.company ?? "—"}
+                                  {hoverClient === row.id ? clientMeta.company ?? clientMeta.location ?? "—" : clientMeta.location ?? clientMeta.company ?? "—"}
                                 </motion.span>
                               </AnimatePresence>
                             </motion.span>
@@ -1298,11 +1038,7 @@ const searchFiltersFilled =
 
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-2">
-                            <Button
-                              variant="ghost"
-                              className="gap-2 hover:bg-sky-50"
-                              onClick={() => window.open(`/loads/update/${embedId}`, "_blank", "noopener,noreferrer")}
-                            >
+                            <Button variant="ghost" className="gap-2 hover:bg-sky-50" onClick={() => window.open(`/loads/update/${embedId}`, "_blank", "noopener,noreferrer")}>
                               <Eye className="h-4 w-4" />
                               View
                             </Button>

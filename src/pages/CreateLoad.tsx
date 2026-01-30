@@ -16,7 +16,6 @@ import {
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription } from "@/components/ui/sheet";
 import AutocompleteInput from "@/components/common/AutoCompleteInput";
-import { useTranslation } from "react-i18next";
 import { FileUpload } from "primereact/fileupload";
 import ReactSelect from "react-select";
 import {
@@ -596,7 +595,6 @@ const buildBlankSearchForm = (source: AnyObj) => {
 
 export default
 function CreateLoad() {
-  const { t } = useTranslation();
   const { id: paramId } = useParams();
   const id = paramId;
   const navigate = useNavigate();
@@ -939,8 +937,8 @@ useEffect(() => {
         params: { companyId }
       })
       .then((res) => setUpdates(res.data))
-      .catch(() => toast({ title: t("error"), description: t("error_loading") }));
-  }, [id, t]);
+      .catch(() => toast({ title: "Error", description: "Failed to load data." }));
+  }, [id]);
 const [clientSearchTerm, setClientSearchTerm] = useState("");
 const [isLoadingClients, setIsLoadingClients] = useState(false);
 useEffect(() => {
@@ -1088,7 +1086,7 @@ const openCharges = async (type: "price" | "cost") => {
       setUpdates(res.data);
       setNewUpdate("");
     } catch {
-      toast({ title: t("error"), description: t("submit_fail") });
+      toast({ title: "Error", description: "Submission failed." });
     }
   };
 
@@ -1118,39 +1116,35 @@ const openCharges = async (type: "price" | "cost") => {
       a.remove();
       URL.revokeObjectURL(url);
     } catch {
-      toast({ title: t("error"), description: t("view_invoice") });
+      toast({ title: "Error", description: "Failed to open invoice." });
     }
   };
 
-  const openPodManager = async () => {
-    if (!id) return;
-    try {
-      const res = await api.get(`/loads/${id}/pod-files`);
-      const list = Array.isArray(res?.data) ? res.data : [];
-      setPodFiles(list);
-    } catch {
-      setPodFiles([]);
-    }
-    setShowPodSheet(true);
-  };
+ const openPodManager = async () => {
+  if (!id) return;
+  try {
+    const res = await api.get(`/pdf/${id}/pod-files`);
+    setPodFiles(Array.isArray(res?.data) ? res.data : []);
+  } catch {
+    setPodFiles([]);
+  }
+  setShowPodSheet(true);
+};
 
-  const downloadAllPod = async () => {
-    if (!id) return;
-    try {
-      const response = await api.get(`/loads/${id}/downloadpod`, { responseType: "blob" });
-      const blob = new Blob([response.data]);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `POD_${id}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      toast({ title: "Error", description: "Failed to download POD files." });
-    }
-  };
+const downloadAllPod = async () => {
+  if (!id) return;
+  const response = await api.get(`/pdf/${id}/download-all-pod`, { responseType: "blob" });
+  const blob = new Blob([response.data], { type: "application/zip" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `POD_${id}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+};
+
 const normalizeLocalDate = (value?: string | Date | null) => {
   if (!value) return null;
 
@@ -1417,7 +1411,7 @@ delete (payload as any).dropoffNumber;
           cancelToken: source.token,
         });
         updatedLoadId = res.data?.id ?? updatedLoadId;
-        if (opts?.showToast) toast({ title: t("update_success") });
+        if (opts?.showToast) toast({ title: "Updated successfully." });
       } else {
         // CREATE - Use POST
         const res = await api.post("/api/loads", payload, {
@@ -1428,7 +1422,7 @@ delete (payload as any).dropoffNumber;
         
         // ✅ After creating, navigate to the edit page
       
-        if (opts?.showToast) toast({ title: t("submit_success") });
+        if (opts?.showToast) toast({ title: "Saved successfully." });
       }
 
       // Update the ref with the load ID
@@ -1443,8 +1437,8 @@ delete (payload as any).dropoffNumber;
       console.error("Save failed:", error);
       if (opts?.showToast) {
         toast({ 
-          title: t("error"), 
-          description: error.response?.data?.message || t("submit_fail"),
+          title: "Error", 
+          description: error.response?.data?.message || "Submission failed.",
           variant: "destructive"
         });
       }
@@ -1456,7 +1450,7 @@ delete (payload as any).dropoffNumber;
       }
     }
   },
-  [buildPayload, navigate, searchMode, t]
+  [buildPayload, navigate, searchMode]
 );
   const queueAutoSave = useCallback(
     (nextForm?: AnyObj) => {
@@ -1725,10 +1719,10 @@ useEffect(() => {
   const fetchCarriers = async () => {
     setIsLoadingCarriers(true);
     try {
-      const res = await api.get(`/api/carriers/search`, {
+      const res = await api.get(`/api/carriers/suggest`, {
         params: { 
           companyId,
-          search: carrierSearchTerm.trim() || undefined
+          q: carrierSearchTerm.trim() || undefined
         }
       });
       setCarriers(res.data || []);
@@ -2063,7 +2057,7 @@ const deleteTask = async (taskId: string) => {
           <div>
           
 <AutocompleteInput
-  label={t("client")}
+  label="Client"
   suggestions={clients.map((c) => ({ id: c.id, label: c.clientCompanyName }))}
 
   value={
@@ -2161,7 +2155,7 @@ const deleteTask = async (taskId: string) => {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">{t("purchaseOrder")}</label>
+            <label className="block text-xs font-medium mb-1">Purchase Order</label>
             <Input
               name="purchaseOrder"
               value={form.purchaseOrder || ""}
@@ -2255,7 +2249,7 @@ const deleteTask = async (taskId: string) => {
               <div className="text-sm font-medium mb-2">Pick-up appointment</div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium mb-1">{t("pickupDate")}</label>
+                  <label className="block text-xs font-medium mb-1">Pickup Date</label>
                   <Input
                     name="pickupDate"
                     type="date"
@@ -2285,7 +2279,7 @@ const deleteTask = async (taskId: string) => {
               <div className="text-sm font-medium mb-2">Delivery appointment</div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium mb-1">{t("deliveryDate")}</label>
+                  <label className="block text-xs font-medium mb-1">Delivery Date</label>
                   <Input
                     name="deliveryDate"
                     type="date"
@@ -2706,9 +2700,9 @@ const deleteTask = async (taskId: string) => {
           {/* Shipper & Consignee + controls */}
           <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr] items-stretch">
             {/* SHIPPER */}
-            <SectionCard title={t("shipper")}>
+            <SectionCard title="Shipper">
               <AutocompleteInput
-                label={t("companyName")}
+                label="Company Name"
        value={
   form.shipperId
     ? {
@@ -2768,7 +2762,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
               {/* Row 1: Pick-Up Date - Shipping Hours */}
               <div className="grid grid-cols-2 gap-3 mt-2">
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("pickupDate")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Pickup Date</label>
                   <Input
                     name="pickupDate"
                     type="date"
@@ -2778,7 +2772,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("shippingHours")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Shipping Hours</label>
                   <Input
                     name="shippingHours"
                     value={form.shippingHours || ""}
@@ -2794,21 +2788,21 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
 
               <div className="grid grid-cols-3 gap-3 mt-2">
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("address")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Address</label>
                   <Input name="shipperAddress" value={form.shipperAddress || ""} onChange={handleChange} className="px-2 py-1 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("city")}</label>
+                  <label className="block text-xs font-medium mb-0.5">City</label>
                   <Input name="shipperCity" value={form.shipperCity || ""} onChange={handleChange} className="px-2 py-1 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("postalCode")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Postal Code</label>
                   <Input name="shipperPostalCode" value={form.shipperPostalCode || ""} onChange={handleChange} className="px-2 py-1 text-sm" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 mt-2">
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("country")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Country</label>
                   <Select
                     value={form.shipperCountry || ""}
                     onValueChange={(value) => updateForm((p: AnyObj) => ({ ...p, shipperCountry: value, shipperProvince: "" }))}
@@ -2821,7 +2815,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                   </Select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("province")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Province/State</label>
                   <Select
                     value={form.shipperProvince || ""}
                     onValueChange={(value) => updateForm((p: AnyObj) => ({ ...p, shipperProvince: value }))}
@@ -2838,7 +2832,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
               </div>
                <div className="grid grid-cols-3 gap-3 mt-2">
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("contact")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Contact</label>
                   <Input
                     name="shipperContact"
                     value={form.shipperContact || ""}
@@ -2847,7 +2841,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("email")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Email</label>
                   <Input
                     name="shipperEmail"
                     type="email"
@@ -2857,7 +2851,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("phone")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Phone</label>
                   <Input
                     name="shipperPhoneNumber"
                     value={form.shipperPhoneNumber || ""}
@@ -2919,9 +2913,9 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
             </div>
 
             {/* CONSIGNEE */}
-            <SectionCard title={t("consignee")}>
+            <SectionCard title="Consignee">
               <AutocompleteInput
-                label={t("companyName")}
+                label="Company Name"
 suggestions={consignees.map((c) => ({ id: c.id, label: c.consigneeCompanyName }))}
                 onInputChange={(text) => {
                    setConsigneeQuery(text); // ✅ THIS triggers the useEffect
@@ -2980,7 +2974,7 @@ value={
               {/* Row 1: Delivery Date - Receiving Hours */}
               <div className="grid grid-cols-2 gap-3 mt-2">
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("deliveryDate")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Delivery Date</label>
                   <Input
                     name="deliveryDate"
                     type="date"
@@ -2990,7 +2984,7 @@ value={
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("receivingHours")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Receiving Hours</label>
                   <Input
                     name="receivingHours"
                     value={form.receivingHours || ""}
@@ -3006,21 +3000,21 @@ value={
 
               <div className="grid grid-cols-3 gap-3 mt-2">
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("address")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Address</label>
                   <Input name="consigneeAddress" value={form.consigneeAddress || ""} onChange={handleChange} className="px-2 py-1 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("city")}</label>
+                  <label className="block text-xs font-medium mb-0.5">City</label>
                   <Input name="consigneeCity" value={form.consigneeCity || ""} onChange={handleChange} className="px-2 py-1 text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("postalCode")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Postal Code</label>
                   <Input name="consigneePostalCode" value={form.consigneePostalCode || ""} onChange={handleChange} className="px-2 py-1 text-sm" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 mt-2">
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("country")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Country</label>
                   <Select
                     value={form.consigneeCountry || ""}
                     onValueChange={(value) => updateForm((p: AnyObj) => ({ ...p, consigneeCountry: value, consigneeProvince: "" }))}
@@ -3033,7 +3027,7 @@ value={
                   </Select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("province")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Province/State</label>
                   <Select
                     value={form.consigneeProvince || ""}
                     onValueChange={(value) => updateForm((p: AnyObj) => ({ ...p, consigneeProvince: value }))}
@@ -3050,7 +3044,7 @@ value={
               </div>
                <div className="grid grid-cols-3 gap-3 mt-2">
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("contact")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Contact</label>
                   <Input
                     name="consigneeContact"
                     value={form.consigneeContact || ""}
@@ -3059,7 +3053,7 @@ value={
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("email")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Email</label>
                   <Input
                     name="consigneeEmail"
                     type="email"
@@ -3069,7 +3063,7 @@ value={
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-0.5">{t("phone")}</label>
+                  <label className="block text-xs font-medium mb-0.5">Phone</label>
                   <Input
                     name="consigneePhoneNumber"
                     value={form.consigneePhoneNumber || ""}
@@ -3170,7 +3164,7 @@ value={
           <SectionCard title="Notes">
             <div className="rounded-2xl border bg-white p-3 shadow-sm">
               <div className="mb-2 flex items-center justify-between">
-                <div className="text-sm font-semibold">{t("additional_info")}</div>
+                <div className="text-sm font-semibold">Additional Information</div>
                 <div className="text-[11px] text-gray-500">
                   {(form.additionalInformation || "").length}/2000
                 </div>
@@ -3199,8 +3193,8 @@ value={
 
           {/* Updates */}
           <SectionCard
-            title={t("load_updates")}
-            cta={<Button size="sm" variant="outline" onClick={postUpdate}>{t("add")}</Button>}
+            title="Load Updates"
+            cta={<Button size="sm" variant="outline" onClick={postUpdate}>Add</Button>}
             className="shrink-0"
           >
             <textarea
@@ -3222,7 +3216,7 @@ value={
                   </div>
                 ))
               ) : (
-                <p className="text-muted-foreground italic">{t("no_updates")}</p>
+                <p className="text-muted-foreground italic">No updates yet.</p>
               )}
             </div>
           </SectionCard>
@@ -3297,7 +3291,7 @@ value={
             updateForm((p: AnyObj) => ({
               ...p,
               carrierId: carrier.id,
-              carrierContactPerson: carrier.contactFullname ?? "",
+              carrierContactPerson: carrier.arContactName ?? "",
               carrierCompanyName: carrier.companyName || carrier.name || "",
               carrierDispatcher: carrier.dispatcher ?? "",
               carrierEmail: carrier.email ?? "",
@@ -3481,6 +3475,7 @@ value={
                 accept="application/pdf,image/*"
                 maxFileSize={20_000_000}
                 customUpload
+                  auto 
                 uploadHandler={async (event: any) => {
                   if (!id) return;
                   const files: File[] = event.files || [];

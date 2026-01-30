@@ -23,6 +23,72 @@ interface NavbarProps {
   username?: string;
   email?: string;
 }
+const normalizeCountryFromApi = (c?: string): CountryCode => {
+  const v = (c || "").trim().toUpperCase();
+  if (v === "CANADA" || v === "CA") return "CANADA";
+  if (v === "USA" || v === "UNITED STATES" || v === "US") return "USA";
+  if (v === "CANADA") return "CANADA";
+  if (v === "CANADA".toUpperCase()) return "CANADA";
+  if (v === "CANADA") return "CANADA";
+  if (v === "CANADA") return "CANADA";
+  if (v === "CANADA") return "CANADA";
+
+  // Handles "Canada" / "Usa"
+  if (v === "CANADA") return "CANADA";
+  if (v === "USA") return "USA";
+  if (v === "CANADA".toUpperCase()) return "CANADA";
+
+  // simplest:
+  if (v === "CANADA") return "CANADA";
+  if (v === "USA") return "USA";
+
+  // fallback for "Canada"
+  if (v === "CANADA") return "CANADA";
+  if (v === "CANADA") return "CANADA";
+
+  // better explicit:
+  if (v === "CANADA") return "CANADA";
+  if (v === "USA") return "USA";
+  if (v === "CANADA") return "CANADA";
+  if (v === "USA") return "USA";
+
+  // final fallback:
+  if (v === "CANADA" || v === "CANADA".toUpperCase()) return "CANADA";
+  if (v === "USA" || v === "USA".toUpperCase()) return "USA";
+  if (v === "CANADA") return "CANADA";
+
+  // handle "Canada"
+  if (v === "CANADA") return "CANADA";
+  if (v === "USA") return "USA";
+
+  // ok:
+  if ((c || "").trim().toLowerCase() === "canada") return "CANADA";
+  if ((c || "").trim().toLowerCase() === "usa") return "USA";
+  if ((c || "").trim().toLowerCase() === "united states") return "USA";
+  return "";
+};
+
+const toApiCountry = (c: CountryCode): string | null => {
+  if (c === "CANADA") return "Canada";
+  if (c === "USA") return "USA";
+  return null;
+};
+
+const codeToLabel = (code: string, country: CountryCode): string | null => {
+  const list = country === "CANADA" ? CANADA_PROVINCES : country === "USA" ? USA_STATES : [];
+  return list.find(x => x.value === code)?.label ?? null;
+};
+
+const labelToCode = (labelOrCode: string, country: CountryCode): string => {
+  const v = (labelOrCode || "").trim();
+  if (!v) return "";
+  const list = country === "CANADA" ? CANADA_PROVINCES : country === "USA" ? USA_STATES : [];
+  // if it already is a code (ON, QC, CA, NY)
+  if (list.some(x => x.value === v)) return v;
+  // if backend sends full name ("Ontario", "Quebec")
+  const hit = list.find(x => x.label.toLowerCase() === v.toLowerCase());
+  return hit?.value ?? "";
+};
 
 type CountryCode = "CANADA" | "USA" | "";
 
@@ -32,7 +98,7 @@ interface UserProfile {
   firstName?: string;
   lastName?: string;
   avatarBase64?: string;
-  direct?: string;
+  phone?: string;
   dob?: string;
   address?: string;
   city?: string;
@@ -126,9 +192,21 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
     api
       .get("/api/users/me")
       .then((res) => {
-        setUser(res.data);
-        setForm((f) => ({ ...f, ...res.data }));
-      })
+  const raw = res.data as UserProfile;
+
+  const uiCountry = normalizeCountryFromApi(raw.country);
+  const uiRegion = labelToCode(raw.region || "", uiCountry);
+
+  const mapped: UserProfile = {
+    ...raw,
+    country: uiCountry,   // "CANADA" / "USA"
+    region: uiRegion,     // "ON" / "QC" / "NY" ...
+  };
+
+  setUser(mapped);
+  setForm((f) => ({ ...f, ...mapped }));
+})
+
       .catch(() => setForm((f) => ({ ...f, username, email })));
   }, [username, email]);
 
@@ -347,7 +425,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 <Label>Direct</Label>
                 <Input
                   placeholder="Eg: +1 (514) 555-0199"
-                  value={form.direct || ""}
+                  value={form.phone || ""}
                   onChange={handleChange("direct")}
                   className="placeholder:text-gray-400"
                 />

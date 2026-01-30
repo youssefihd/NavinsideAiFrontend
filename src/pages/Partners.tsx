@@ -1,6 +1,6 @@
 // FILE: src/pages/Partners.tsx
 // PURPOSE: Partners layout with segmented control loading each type dynamically.
-// FIXED: Lazy imports now live outside the component to avoid re-instantiation errors.
+// NOTE: English-only (no i18n).
 
 import React, {
   useEffect,
@@ -13,7 +13,6 @@ import React, {
   Suspense,
 } from "react";
 import { NavLink, useNavigate, useParams } from "react-router-dom";
-import { useTranslation } from "react-i18next";
 
 /* ---------------------------------
    Types & constants
@@ -23,7 +22,7 @@ const ALLOWED: readonly PartnerType[] = ["clients", "carriers", "consignees", "s
 const DEFAULT_TYPE: PartnerType = "clients";
 
 /* ---------------------------------
-   Lazy imports (✅ moved OUTSIDE the component)
+   Lazy imports (moved OUTSIDE the component)
 ---------------------------------- */
 const PartnersClients = React.lazy(() => import("./Partners-Clients"));
 const PartnersCarriers = React.lazy(() => import("./Partners-Carriers"));
@@ -85,7 +84,6 @@ const SectionCard: React.FC<
    Main Page Component
 ---------------------------------- */
 export default function Partners() {
-  const { t } = useTranslation();
   const navigate = useNavigate();
   const { type } = useParams<{ type?: string }>();
 
@@ -102,12 +100,12 @@ export default function Partners() {
   const items = useMemo(
     () =>
       [
-        { key: "clients", label: t("clients") || "Clients" },
-        { key: "carriers", label: t("carriers") || "Carriers" },
-        { key: "consignees", label: t("consignees") || "Consignees" },
-        { key: "shippers", label: t("shippers") || "Shippers" },
+        { key: "clients", label: "Clients" },
+        { key: "carriers", label: "Carriers" },
+        { key: "consignees", label: "Consignees" },
+        { key: "shippers", label: "Shippers" },
       ] as const,
-    [t]
+    []
   );
 
   const tabRefs = useRef<Record<PartnerType, HTMLAnchorElement | null>>({
@@ -175,7 +173,7 @@ export default function Partners() {
     };
   }, [current, items]);
 
-  const tablistId = useId();
+  useId(); // keep if you want stable hydration behavior (not required)
 
   return (
     <div className="relative space-y-8" data-testid="partners-page">
@@ -186,7 +184,7 @@ export default function Partners() {
         <div
           ref={containerRef}
           role="tablist"
-          aria-label={t("partners_types") || "Partner types"}
+          aria-label="Partner types"
           onKeyDown={onKeyDown}
           className="relative inline-flex max-w-full items-center gap-1 rounded-[1rem] bg-white/90 p-1 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-white/70 overflow-x-auto"
         >
@@ -227,9 +225,7 @@ export default function Partners() {
 
       {/* Content */}
       <SectionCard>
-        <Suspense
-          fallback={<div className="h-28 w-full animate-pulse rounded-xl border border-sky-100/60 bg-white/80" />}
-        >
+        <Suspense fallback={<div className="h-28 w-full animate-pulse rounded-xl border border-sky-100/60 bg-white/80" />}>
           {current === "clients" && <PartnersClients />}
           {current === "carriers" && <PartnersCarriers />}
           {current === "consignees" && <PartnersConsignees />}

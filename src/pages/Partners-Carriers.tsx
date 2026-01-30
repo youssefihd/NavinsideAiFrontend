@@ -40,61 +40,60 @@ import AutocompleteInput from "@/components/common/AutocompleteInput";
         X,
       } from "lucide-react";
 
-      type Contact = {
-        id: string;
-        firstName: string;
-        lastName: string;
-        email: string;
-        phone: string;
-        languages: string[];
-        birthday: string;
-        rating: number;
-      };
+type CarrierContactDTO = {
+  id?: number;
+  fullName?: string;
+  role?: string;
+  email?: string;
+  phone?: string;
+  languages?: string[];
+  birthday?: string; // "YYYY-MM-DD"
+  rating?: number;
+};
 
-      type CarrierDoc = {
-        id: string;
-        name: string;
-        type: string;
-        size: number;
-        uploadedAtISO: string;
-      };
+type CarrierDocDTO = {
+  id: number;
+  originalFileName: string;
+  sizeBytes: number;
+  uploadedAt: string; // ISO
+};
 
 type CarrierDTO = {
   id?: number;
   name?: string;
   mcNumber?: string;
   dotNumber?: string;
+  usDOT?: string;
   postalCode?: string;
+  address1?: string;
   email?: string;
   phone?: string;
   country?: string;
   province?: string;
   city?: string;
   rating?: number;
+
   insurer?: string;
   policyNumber?: string;
   policyExpiry?: string; // "YYYY-MM-DD"
+
   cargoLiabilityAmount?: number | null;
   cargoLiabilityCurrency?: "USD" | "CAD";
+
   website?: string | null;
+
   equipmentIds?: number[];
   equipmentTypes?: string[];
+
   arContactName?: string;
   arEmail?: string;
   arPhone?: string;
   paymentTerms?: string;
-  contactFullname?: string;
-  contactRole?: string;
-  contactEmail?: string;
-  contactPhone?: string;
-  contactLanguage?: string;
-  contactBirthday?: string;
-  contactRating?: number;
+
+  contacts?: CarrierContactDTO[]; // ✅ LIST
+
   companyRating?: number;
   companyRatingComment?: string;
-   carrierDocs?: CarrierDoc[];  
-   usDOT?: string;
-   address1?: string;
 };
 
 
@@ -106,6 +105,16 @@ type CarrierDTO = {
         profit: number;
         dateISO: string;
       };
+type Contact = {
+  id: string;
+  firstName: string; // maps to DTO.fullName
+  lastName: string;  // maps to DTO.role
+  email: string;
+  phone: string;
+  languages: string[];
+  birthday: string;
+  rating: number;
+};
 
       type Comment = {
         id: string;
@@ -141,7 +150,6 @@ address1:"",
   policyExpiry: "",
   cargoLiabilityAmount: null,
   cargoLiabilityCurrency: "USD",
-  carrierDocs: [],
   mcNumber: "",
   dotNumber: "",
 usDOT: "",
@@ -499,49 +507,71 @@ useEffect(() => {
         };
 const handleSaveCarrier = async () => {
   try {
-    const dto = {
+    const dto: CarrierDTO = {
+      id: carrierId ?? undefined,
+
       name: company.name,
       mcNumber: company.mcNumber,
       dotNumber: company.dotNumber,
+      usDOT: company.usDOT,
+
       email: company.email,
       phone: company.phone,
+      address1: company.address1,
+      postalCode: company.postalCode,
+
       country: company.country || null,
       province: company.province || null,
       city: company.city || null,
+
       rating: company.rating ?? 0,
       website: company.website || null,
+
       insurer: company.insurer,
       policyNumber: company.policyNumber,
       policyExpiry: company.policyExpiry || null,
-      postalCode : company.postalCode || null,
+
       cargoLiabilityAmount:
         company.cargoLiabilityAmount == null ? null : Number(company.cargoLiabilityAmount),
-      address1 : company.address1,
-      usDOT : company.usDOT ,
       cargoLiabilityCurrency: company.cargoLiabilityCurrency,
 
-      equipmentIds: company.equipmentIds,
-      equipmentTypes: company.equipmentTypes,
+      equipmentIds: company.equipmentIds ?? [],
+      equipmentTypes: company.equipmentTypes ?? [],
 
       arContactName: company.arContactName,
       arEmail: company.arEmail,
       arPhone: company.arPhone,
       paymentTerms: company.paymentTerms,
 
-      // Contact information from first contact
-      contactFullname: contacts[0]?.firstName || "",
-      contactRole: contacts[0]?.lastName || "",
-      contactEmail: contacts[0]?.email || "",
-      contactPhone: contacts[0]?.phone || "",
-      contactLanguage: contacts[0]?.languages?.[0] || "",
-      contactBirthday: contacts[0]?.birthday || null,
-      contactRating: contacts[0]?.rating || 0,
+      // ✅ NEW: contacts list
+      contacts: contacts.map((c) => ({
+        fullName: c.firstName,
+        role: c.lastName,
+        email: c.email,
+        phone: c.phone,
+        languages: c.languages ?? [],
+        birthday: c.birthday || null,
+        rating: c.rating ?? 0,
+      })),
 
       companyRating: company.companyRating ?? 0,
       companyRatingComment: company.companyRatingComment ?? "",
     };
 
     const res = await api.post("/api/carriers", dto, { params: { companyId } });
+
+    const savedId = Number(res.data?.id ?? carrierId);
+    if (Number.isFinite(savedId)) {
+      setCarrierId(savedId);
+      setSelectedCarrier({ id: savedId, label: company.name || `Carrier ${savedId}` });
+
+      // refresh docs
+      try {
+        const docs = await listCarrierDocs(savedId);
+        setCarrierDocs(docs);
+      } catch {}
+    }
+
     toast({ title: "Saved", description: `Carrier ID: ${res.data.id}` });
   } catch (e: any) {
     toast({
@@ -550,30 +580,39 @@ const handleSaveCarrier = async () => {
     });
   }
 };
+
 const loadCarrierDetailsAndAutofill = async (id: number) => {
   const res = await api.get<CarrierDTO>(`/api/carriers/${id}`, {
     params: { companyId },
   });
+
   const dto = res.data;
+  setCarrierId(id);
 
   setCompany((c) => ({
     ...c,
     name: dto.name ?? c.name,
     mcNumber: dto.mcNumber ?? c.mcNumber,
     dotNumber: dto.dotNumber ?? c.dotNumber,
+    usDOT: dto.usDOT ?? c.usDOT,
+
     email: dto.email ?? c.email,
     phone: dto.phone ?? c.phone,
     website: dto.website ?? c.website,
-postalCode: dto.postalCode ?? c.postalCode,
+
+    address1: dto.address1 ?? c.address1,
+    postalCode: dto.postalCode ?? c.postalCode,
+
     country: (dto.country ?? "") as any,
     province: (dto.province ?? "") as any,
     city: dto.city ?? c.city,
+
     insurer: dto.insurer ?? c.insurer,
     policyNumber: dto.policyNumber ?? c.policyNumber,
     policyExpiry: dto.policyExpiry ?? c.policyExpiry,
 
-    cargoLiabilityAmount: dto.cargoLiabilityAmount,
-    cargoLiabilityCurrency: dto.cargoLiabilityCurrency ?? c.cargoLiabilityCurrency,
+    cargoLiabilityAmount: (dto.cargoLiabilityAmount as any) ?? c.cargoLiabilityAmount,
+    cargoLiabilityCurrency: (dto.cargoLiabilityCurrency as any) ?? c.cargoLiabilityCurrency,
 
     equipmentIds: dto.equipmentIds ?? [],
     equipmentTypes: dto.equipmentTypes ?? [],
@@ -583,50 +622,44 @@ postalCode: dto.postalCode ?? c.postalCode,
     arEmail: dto.arEmail ?? c.arEmail,
     arPhone: dto.arPhone ?? c.arPhone,
     paymentTerms: dto.paymentTerms ?? c.paymentTerms,
-    address1 : dto.address1 ?? c.address1,
-    usDOT : dto.usDOT ?? c.usDOT,
+
     companyRating: dto.companyRating ?? c.companyRating,
     companyRatingComment: dto.companyRatingComment ?? c.companyRatingComment,
   }));
 
-  // Autofill contact fields if available
-  if (dto.contactFullname || dto.contactEmail || dto.contactPhone) {
-    setContacts((prevContacts) => {
-      const newContact: Contact = {
+  // ✅ contacts list
+  if (dto.contacts?.length) {
+    setContacts(
+      dto.contacts.map((cc) => ({
         id: uid("c"),
-        firstName: dto.contactFullname ?? "",
-        lastName: dto.contactRole ?? "",
-        email: dto.contactEmail ?? "",
-        phone: dto.contactPhone ?? "",
-        languages: dto.contactLanguage ? [dto.contactLanguage] : [],
-        birthday: dto.contactBirthday ?? "",
-        rating: dto.contactRating ?? 0,
-      };
-      // Replace first contact if it's empty, otherwise add new
-      if (prevContacts.length === 1 && !prevContacts[0].firstName && !prevContacts[0].email) {
-        return [newContact];
-      }
-      return [...prevContacts, newContact];
-    });
+        firstName: cc.fullName ?? "",
+        lastName: cc.role ?? "",
+        email: cc.email ?? "",
+        phone: cc.phone ?? "",
+        languages: cc.languages ?? [],
+        birthday: cc.birthday ?? "",
+        rating: cc.rating ?? 0,
+      }))
+    );
+  } else {
+    setContacts([buildContact()]);
   }
 
-  // Add rating comment if exists
-  if (dto.companyRatingComment) {
-    setComments((prev) => [
-      {
-        id: uid("cm"),
-        author: "System",
-        company: dto.name ?? "",
-        rating: dto.companyRating ?? 0,
-        atISO: new Date().toISOString(),
-        text: dto.companyRatingComment,
-      },
-      ...prev,
-    ]);
+  // ✅ load docs
+  try {
+    const docs = await listCarrierDocs(id);
+    setCarrierDocs(docs);
+  } catch {
+    setCarrierDocs([]);
   }
-if (typeof dto.rating === "number") updateCompany("rating", Math.round(dto.rating));
+
+  if (typeof dto.rating === "number") updateCompany("rating", Math.round(dto.rating));
 };
 
+const removeCarrierDoc = (docId: number) => {
+  // If you later add DELETE endpoint, call it here.
+  setCarrierDocs((arr) => arr.filter((d) => d.id !== docId));
+};
 
         const companyHasFilters = useMemo(
           () =>
@@ -705,35 +738,69 @@ if (typeof dto.rating === "number") updateCompany("rating", Math.round(dto.ratin
             description: "Returned to full edit mode.",
           });
         };
+const [carrierId, setCarrierId] = useState<number | null>(null);
+const [carrierDocs, setCarrierDocs] = useState<CarrierDocDTO[]>([]);
 
-        const onUploadCarrierDocs = (files: FileList | null) => {
-          if (!files || files.length === 0) return;
-          const incoming: CarrierDoc[] = Array.from(files).map((f) => ({
-            id: uid("doc"),
-            name: f.name,
-            type: f.type || "file",
-            size: f.size,
-            uploadedAtISO: new Date().toISOString(),
-          }));
-          setCompany((c) => ({ ...c, carrierDocs: [...c.carrierDocs, ...incoming] }));
-          toast({ title: "Uploaded", description: `${incoming.length} document(s) added.` });
-        };
+     const listCarrierDocs = async (carrierId: number) => {
+  const res = await api.get(`/api/carriers/${carrierId}/documents`, { params: { companyId } });
+  return res.data as CarrierDocDTO[];
+};
 
-        const removeCarrierDoc = (docId: string) => {
-          setCompany((c) => ({ ...c, carrierDocs: c.carrierDocs.filter((d) => d.id !== docId) }));
-        };
+const uploadCarrierDocs = async (carrierId: number, files: FileList) => {
+  const fd = new FormData();
+  Array.from(files).forEach((f) => fd.append("files", f));
+
+  const res = await api.post(`/api/carriers/${carrierId}/documents`, fd, {
+    params: { companyId },
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return res.data; // backend returns list of saved docs or metadata
+};
+
+const downloadCarrierDocUrl = (carrierId: number, docId: number) => {
+  // if your axios baseURL is set, you can use it; otherwise open relative URL:
+  const base = (api.defaults.baseURL || "").replace(/\/$/, "");
+  return `${base}/api/carriers/${carrierId}/documents/${docId}/download?companyId=${encodeURIComponent(companyId)}`;
+};
+
+const onUploadCarrierDocs = async (files: FileList | null) => {
+  if (!files || files.length === 0) return;
+
+  if (!carrierId) {
+    toast({
+      title: "Save carrier first",
+      description: "You need a carrier ID before uploading documents.",
+    });
+    return;
+  }
+
+  try {
+    await uploadCarrierDocs(carrierId, files);
+    const refreshed = await listCarrierDocs(carrierId);
+    setCarrierDocs(refreshed);
+    toast({ title: "Uploaded", description: `${files.length} file(s) uploaded.` });
+  } catch (e: any) {
+    toast({
+      title: "Upload failed",
+      description: e?.response?.data?.message ?? e?.message ?? "Error",
+    });
+  }
+};
 
 const toggleEquipment = (eq: { id: number; type: string }) => {
   setCompany((c) => {
-    const hasId = c.equipmentIds.includes(eq.id);
+    const ids = c.equipmentIds ?? [];
+    const types = c.equipmentTypes ?? [];
+    const hasId = ids.includes(eq.id);
 
     return {
       ...c,
-      equipmentIds: hasId ? c.equipmentIds.filter((id) => id !== eq.id) : [...c.equipmentIds, eq.id],
-      equipmentTypes: hasId ? c.equipmentTypes.filter((t) => t !== eq.type) : [...c.equipmentTypes, eq.type],
+      equipmentIds: hasId ? ids.filter((id) => id !== eq.id) : [...ids, eq.id],
+      equipmentTypes: hasId ? types.filter((t) => t !== eq.type) : [...types, eq.type],
     };
   });
 };
+
 
         const StaticStars = ({ value, size = 14 }: { value: number; size?: number }) => (
           <div className="flex items-center gap-0.5">
@@ -797,39 +864,40 @@ const toggleEquipment = (eq: { id: number; type: string }) => {
                     </div>
 
                     <div className="p-4 space-y-3">
-                      {!company.carrierDocs?.length ? (
-                        <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
-                          No documents uploaded yet.
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          {(company.carrierDocs?? []).map((d) => (
-                            <div
-                              key={d.id}
-                              className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white p-3 shadow-sm"
-                            >
-                              <div className="min-w-0">
-                                <div className="truncate text-sm font-semibold text-slate-800">{d.name}</div>
-                                <div className="text-xs text-slate-500">
-                                  {formatBytes(d.size)} • {new Date(d.uploadedAtISO).toLocaleDateString()}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => toast({ title: "Open", description: "Wire to backend file URL later." })}
-                                >
-                                  Open
-                                </Button>
-                                <Button variant="ghost" size="sm" onClick={() => removeCarrierDoc(d.id)}>
-                                  Remove
-                                </Button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                   {!carrierDocs?.length ? (
+  <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
+    No documents uploaded yet.
+  </div>
+) : (
+  <div className="space-y-2">
+    {carrierDocs.map((d) => (
+      <div key={d.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white p-3 shadow-sm">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-semibold text-slate-800">{d.originalFileName}</div>
+          <div className="text-xs text-slate-500">
+            {formatBytes(d.sizeBytes)} • {new Date(d.uploadedAt).toLocaleDateString()}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (!carrierId) return;
+              window.open(downloadCarrierDocUrl(carrierId, d.id), "_blank", "noopener,noreferrer");
+            }}
+          >
+            Open
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => removeCarrierDoc(d.id)}>
+            Remove
+          </Button>
+        </div>
+      </div>
+    ))}
+  </div>
+)}
+
                     </div>
                   </motion.aside>
                 </>
@@ -1202,7 +1270,7 @@ onChange={(e) => updateCompany("website", e.target.value)}
                 size="sm"
                 className="gap-2"
                 onClick={() => setDocsSidebarOpen(true)}
-                disabled={!company.carrierDocs?.length}
+                disabled={!carrierDocs?.length}
               >
                 <FileText className="h-4 w-4" />
                 View Docs
@@ -1276,38 +1344,55 @@ onChange={(e) => updateCompany("website", e.target.value)}
             </div>
 
             <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-semibold text-slate-800">Uploaded files</div>
-                <div className="text-xs text-slate-500">{company.carrierDocs?.length} total</div>
-              </div>
+  <div className="flex items-center justify-between">
+    <div className="text-sm font-semibold text-slate-800">Uploaded files</div>
+    <div className="text-xs text-slate-500">{carrierDocs.length} total</div>
+  </div>
 
-              {!company.carrierDocs.length ? (
-                <div className="mt-2 text-sm text-slate-600">No uploads yet.</div>
-              ) : (
-                <div className="mt-2 space-y-2">
-                  {(company.carrierDocs?? []).slice(0, 3).map((d) => (
-                    <div
-                      key={d.id}
-                      className="flex items-center justify-between gap-3 rounded-lg bg-white p-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium text-slate-800">{d.name}</div>
-                        <div className="text-xs text-slate-500">{formatBytes(d.size)}</div>
-                      </div>
-                      <Button variant="ghost" size="sm" onClick={() => removeCarrierDoc(d.id)}>
-                        Remove
-                      </Button>
-                    </div>
-                  ))}
-
-                  {company.carrierDocs?.length > 3 && (
-                    <Button variant="outline" size="sm" onClick={() => setDocsSidebarOpen(true)}>
-                      View all
-                    </Button>
-                  )}
-                </div>
-              )}
+  {!carrierDocs.length ? (
+    <div className="mt-2 text-sm text-slate-600">No uploads yet.</div>
+  ) : (
+    <div className="mt-2 space-y-2">
+      {carrierDocs.slice(0, 3).map((d) => (
+        <div
+          key={d.id}
+          className="flex items-center justify-between gap-3 rounded-lg bg-white p-2"
+        >
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-slate-800">{d.originalFileName}</div>
+            <div className="text-xs text-slate-500">
+              {formatBytes(d.sizeBytes)} • {new Date(d.uploadedAt).toLocaleDateString()}
             </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (!carrierId) return;
+                window.open(downloadCarrierDocUrl(carrierId, d.id), "_blank", "noopener,noreferrer");
+              }}
+            >
+              Open
+            </Button>
+
+            <Button variant="ghost" size="sm" onClick={() => removeCarrierDoc(d.id)}>
+              Remove
+            </Button>
+          </div>
+        </div>
+      ))}
+
+      {carrierDocs.length > 3 && (
+        <Button variant="outline" size="sm" onClick={() => setDocsSidebarOpen(true)}>
+          View all
+        </Button>
+      )}
+    </div>
+  )}
+</div>
+
           </CardContent>
         </Card>
 

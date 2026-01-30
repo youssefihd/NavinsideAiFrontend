@@ -35,8 +35,6 @@ export default function Login() {
       localStorage.setItem("accessToken", token);
       localStorage.setItem("companyId", res.data.companyId);
       localStorage.setItem("userId", res.data.userId);
-console.log("LOGIN RESPONSE", res.data);
-console.log("saved token:", token);
 
       navigate("/");
     } catch (err) {
