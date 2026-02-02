@@ -1,9 +1,10 @@
 // src/pages/CreateUpdateUser.tsx
-// UPDATED:
-// - Country is a Select with ONLY Canada/USA
-// - Province/State becomes a dependent Select that changes based on Country
-// - When Country changes, Province resets
-// - Keeps the same Navinside "Loads/Users" design language + same fields
+// Backend-aligned version:
+// - roles are sent ONLY as query param (?roles=User), NOT in body
+// - only one role exists: User (fixed, no MultiSelect)
+// - POST requires companyId (query param) + password in body
+// - PUT can omit password (keeps existing)
+// - field names aligned with backend columns: address, region, zip, dob, avatarBase64
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -15,20 +16,21 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { MultiSelect } from "@/components/common/MultiSelect";
 import { CalendarIcon, Upload, Check, X, ArrowLeft } from "lucide-react";
 import { format, isAfter } from "date-fns";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 /* -----------------------------
    Types
 ------------------------------ */
-type RoleName = "Admin" | "User";
 type CountryCode = "CANADA" | "USA" | "";
-
-interface Role {
-  name: RoleName;
-}
+type RoleName = "User"; // backend only has User
 
 interface UserProfileForm {
   username: string;
@@ -36,40 +38,24 @@ interface UserProfileForm {
 
   firstName?: string;
   lastName?: string;
+
+  // store as base64 string if you want to send it (avatar_base64)
   profilePicture?: string;
 
-  direct?: string;
+  direct?: string; // phone
   dateOfBirth?: string;
 
   address1?: string;
   city?: string;
-  province?: string; // province/state
-  postalCode?: string;
+  province?: string; // region
+  postalCode?: string; // zip
   country?: CountryCode;
 
-  roles: RoleName[];
+  password?: string;
+
+  // UI only; not sent in body
+  role: RoleName;
 }
-
-/* -----------------------------
-   Mock data
------------------------------- */
-const MOCK_ROLES: Role[] = [{ name: "Admin" }, { name: "User" }];
-
-const MOCK_USER: UserProfileForm = {
-  username: "sam.ops",
-  email: "sam@navinside.ai",
-  firstName: "Sam",
-  lastName: "Ouhsaine",
-  profilePicture: "",
-  direct: "+1 (647) 555-0181",
-  dateOfBirth: "1998-07-13T00:00:00.000Z",
-  address1: "123 Ocean Ave",
-  city: "Montreal",
-  country: "CANADA",
-  province: "QC",
-  postalCode: "H3Z 2Y7",
-  roles: ["Admin"],
-};
 
 /* -----------------------------
    Dependent lists
@@ -171,8 +157,11 @@ export default function CreateUpdateUser() {
   const navigate = useNavigate();
   const isEdit = Boolean(id);
 
-  const [allRoles, setAllRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [form, setForm] = useState<UserProfileForm>({
     username: "",
@@ -187,13 +176,9 @@ export default function CreateUpdateUser() {
     province: "",
     postalCode: "",
     country: "",
-    roles: [],
+    password: "",
+    role: "User",
   });
-
-  const [saving, setSaving] = useState(false);
-  const [savedFlash, setSavedFlash] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const avatarInitials = useMemo(
     () => initialsFor(form.firstName, form.lastName, form.username),
@@ -207,75 +192,55 @@ export default function CreateUpdateUser() {
   }, [form.country]);
 
   /* -----------------------------
-     Data fetch
+     Fetch user if edit
   ------------------------------ */
   useEffect(() => {
     let mounted = true;
 
-    const loadRoles = async () => {
-      try {
-        const res = await api.get("/api/roles");
-        const data = res.data;
-        if (!mounted) return;
-
-        const cleaned: Role[] = Array.isArray(data)
-          ? data
-              .map((r: any) => String(r?.name || r))
-              .filter((n) => n === "Admin" || n === "User")
-              .map((n) => ({ name: n as RoleName }))
-          : [];
-
-        setAllRoles(cleaned.length ? cleaned : MOCK_ROLES);
-      } catch {
-        setAllRoles(MOCK_ROLES);
-      }
-    };
-
     const loadUserIfEdit = async () => {
       if (!isEdit || !id) return;
 
-      try {
-        const res = await api.get(`/api/users/${id}`);
-        const u = res.data;
+      const res = await api.get(`/api/users/${id}`);
+      const u = res.data;
 
-        if (!mounted) return;
+      if (!mounted) return;
 
-        const country: CountryCode =
-          u?.country === "CANADA" || u?.country === "USA" ? u.country : "";
+      const country: CountryCode =
+        u?.country === "CANADA" || u?.country === "USA" ? u.country : "";
 
-        setForm((prev) => ({
-          ...prev,
-          username: u?.username ?? "",
-          email: u?.email ?? "",
-          firstName: u?.firstName ?? "",
-          lastName: u?.lastName ?? "",
-          profilePicture: u?.profilePicture ?? "",
-          direct: u?.direct ?? u?.phone ?? "",
-          dateOfBirth: safeIsoOrEmpty(u?.dateOfBirth ?? u?.dateOfBirthIso ?? ""),
-          address1: u?.address1 ?? "",
-          city: u?.city ?? "",
-          country,
-          province: u?.province ?? "",
-          postalCode: u?.postalCode ?? "",
-          roles: Array.isArray(u?.roles)
-            ? u.roles
-                .map((r: any) => String(r?.name || r))
-                .filter((n: string) => n === "Admin" || n === "User")
-            : [],
-        }));
-      } catch {
-        setForm(MOCK_USER);
-        toast({
-          title: "Using mock user",
-          description: "API unavailable — showing demo data.",
-        });
-      }
+      setForm((prev) => ({
+        ...prev,
+        username: u?.username ?? "",
+        email: u?.email ?? "",
+        firstName: u?.firstName ?? "",
+        lastName: u?.lastName ?? "",
+        profilePicture: u?.avatarBase64 ?? u?.profilePicture ?? "",
+        direct: u?.phone ?? u?.direct ?? "",
+        dateOfBirth: safeIsoOrEmpty(u?.dob ?? u?.dateOfBirth ?? ""),
+        address1: u?.address ?? u?.address1 ?? "",
+        city: u?.city ?? "",
+        country,
+        province: u?.region ?? u?.province ?? "",
+        postalCode: u?.zip ?? u?.postalCode ?? "",
+        password: "", // never preload password
+        role: "User",
+      }));
     };
 
     (async () => {
-      setLoading(true);
-      await Promise.all([loadRoles(), loadUserIfEdit()]);
-      if (mounted) setLoading(false);
+      try {
+        setLoading(true);
+        await loadUserIfEdit();
+      } catch (err) {
+        console.error(err);
+        toast({
+          title: "Error",
+          description: "Failed to load user.",
+          variant: "destructive",
+        });
+      } finally {
+        if (mounted) setLoading(false);
+      }
     })();
 
     return () => {
@@ -284,7 +249,7 @@ export default function CreateUpdateUser() {
   }, [id, isEdit]);
 
   /* -----------------------------
-     Field handlers
+     Handlers
   ------------------------------ */
   const setField =
     <K extends keyof UserProfileForm>(key: K) =>
@@ -312,7 +277,7 @@ export default function CreateUpdateUser() {
     setForm((prev) => ({
       ...prev,
       country: v,
-      province: "", // reset province/state when switching country ✅
+      province: "",
     }));
   };
 
@@ -323,66 +288,84 @@ export default function CreateUpdateUser() {
   /* -----------------------------
      Submit
   ------------------------------ */
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const companyId = localStorage.getItem("companyId") || "";
+  const rolesParam = "User"; // only role supported by your backend
 
-    const payload = {
-      username: form.username,
-      email: form.email,
-      firstName: form.firstName,
-      lastName: form.lastName,
-      profilePicture: form.profilePicture,
-      direct: form.direct,
-      dateOfBirth: form.dateOfBirth,
-      address1: form.address1,
-      city: form.city,
-      country: form.country,
-      province: form.province,
-      postalCode: form.postalCode,
-      roles: form.roles.map((name) => ({ name })),
-      ...(isEdit ? {} : { password: "" }),
-    };
+ const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
 
-    try {
-      setSaving(true);
+  // ... validation code ...
 
-      if (isEdit && id) {
-        await api.put(`/users/${id}`, payload);
-        toast({ title: "User updated" });
-      } else {
-        await api.post("/users", payload);
-        toast({ title: "User created" });
-      }
-
-      setSavedFlash(true);
-      setTimeout(() => setSavedFlash(false), 1100);
-
-      navigate("/users");
-    } catch (err) {
-      console.error(err);
-      toast({
-        title: "Error",
-        description: "Failed to save user. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setSaving(false);
-    }
+  // ✅ Build payload WITHOUT roles field
+  const payload: any = {
+    username: form.username.trim(),
+    email: form.email.trim(),
+    firstName: form.firstName || "",
+    lastName: form.lastName || "",
+    phone: form.direct || "",
+    address: form.address1 || "",
+    city: form.city || "",
+    region: form.province || "",
+    zip: form.postalCode || "",
+    country: form.country || "",
+    dob: form.dateOfBirth ? form.dateOfBirth.slice(0, 10) : null,
+    avatarBase64: form.profilePicture || "",
   };
+
+  // ✅ Explicitly ensure no roles in payload
+  delete payload.roles;
+
+  if (!isEdit || form.password?.trim()) {
+    payload.password = form.password.trim();
+  }
+
+  try {
+    setSaving(true);
+
+    // ✅ Roles ONLY in query string
+    const queryParams = new URLSearchParams({
+      roles: rolesParam,
+      ...(isEdit ? {} : { companyId: companyId }),
+    });
+
+    if (isEdit && id) {
+      await api.put(`/api/users/${id}?${queryParams.toString()}`, payload);
+      toast({ title: "User updated" });
+    } else {
+      // Add this before your api calls
+console.log("Payload being sent:", JSON.stringify(payload, null, 2));
+      await api.post(`/api/users?${queryParams.toString()}`, payload);
+      toast({ title: "User created" });
+    }
+
+    // ... rest of success handling ...
+  } catch (err: any) {
+    console.error("Full error:", err.response?.data);
+    // ... error handling ...
+  }
+};
 
   return (
     <div className="w-full px-2 md:px-6 space-y-6">
       {/* Top bar */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" className="h-9 px-2" onClick={() => navigate("/users")}>
+          <Button
+            variant="ghost"
+            className="h-9 px-2"
+            onClick={() => navigate("/users")}
+          >
             <ArrowLeft className="h-4 w-4" />
           </Button>
 
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight">{isEdit ? "Edit user" : "Create user"}</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">
+              {isEdit ? "Edit user" : "Create user"}
+            </h2>
             <div className="mt-1 text-sm text-gray-500">
-              {isEdit ? "Update user details and access." : "Create a user profile and assign access."}
+              {isEdit
+                ? "Update user details and access."
+                : "Create a user profile and assign access."}
             </div>
           </div>
         </div>
@@ -443,7 +426,9 @@ export default function CreateUpdateUser() {
                   {form.profilePicture ? (
                     <AvatarImage src={form.profilePicture} alt={form.username || "user"} />
                   ) : (
-                    <AvatarFallback className="bg-white text-sky-700">{avatarInitials}</AvatarFallback>
+                    <AvatarFallback className="bg-white text-sky-700">
+                      {avatarInitials}
+                    </AvatarFallback>
                   )}
                 </Avatar>
 
@@ -457,7 +442,9 @@ export default function CreateUpdateUser() {
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => e.target.files?.[0] && handleImageUpload(e.target.files[0])}
+                onChange={(e) =>
+                  e.target.files?.[0] && handleImageUpload(e.target.files[0])
+                }
               />
 
               <div className="min-w-0">
@@ -466,9 +453,15 @@ export default function CreateUpdateUser() {
                     ? `${form.firstName || ""} ${form.lastName || ""}`.trim()
                     : "User profile"}
                 </div>
-                <div className="text-sm text-gray-600 truncate">@{form.username || "username"}</div>
-                <div className="text-xs text-gray-500 truncate">{form.email || "email"}</div>
-                <p className="mt-1 text-xs text-gray-500">Click or drag a photo to upload</p>
+                <div className="text-sm text-gray-600 truncate">
+                  @{form.username || "username"}
+                </div>
+                <div className="text-xs text-gray-500 truncate">
+                  {form.email || "email"}
+                </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  Click or drag a photo to upload
+                </p>
               </div>
             </div>
 
@@ -541,16 +534,23 @@ export default function CreateUpdateUser() {
                         ].join(" ")}
                       >
                         <CalendarIcon className="mr-2 h-4 w-4 opacity-70" />
-                        {form.dateOfBirth ? format(new Date(form.dateOfBirth), "PPP") : "Select date"}
+                        {form.dateOfBirth
+                          ? format(new Date(form.dateOfBirth), "PPP")
+                          : "Select date"}
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0" align="start">
                       <Calendar
                         mode="single"
-                        selected={form.dateOfBirth ? new Date(form.dateOfBirth) : undefined}
+                        selected={
+                          form.dateOfBirth ? new Date(form.dateOfBirth) : undefined
+                        }
                         onSelect={(date) => {
                           if (date && !isAfter(date, new Date())) {
-                            setForm((prev) => ({ ...prev, dateOfBirth: date.toISOString() }));
+                            setForm((prev) => ({
+                              ...prev,
+                              dateOfBirth: date.toISOString(),
+                            }));
                           }
                         }}
                         disabled={(date) => isAfter(date, new Date())}
@@ -562,7 +562,7 @@ export default function CreateUpdateUser() {
                 </div>
 
                 <div className="space-y-1.5 md:col-span-2">
-                  <Label>Address 1</Label>
+                  <Label>Address</Label>
                   <Input
                     placeholder="Eg: 123 Ocean Ave"
                     value={form.address1 || ""}
@@ -581,10 +581,12 @@ export default function CreateUpdateUser() {
                   />
                 </div>
 
-                {/* ✅ Country Select (Canada/USA only) */}
                 <div className="space-y-1.5">
                   <Label>Country</Label>
-                  <Select value={(form.country || "") as CountryCode} onValueChange={onCountryChange}>
+                  <Select
+                    value={(form.country || "") as CountryCode}
+                    onValueChange={onCountryChange}
+                  >
                     <SelectTrigger className="bg-white/80">
                       <SelectValue placeholder="Select country" />
                     </SelectTrigger>
@@ -595,7 +597,6 @@ export default function CreateUpdateUser() {
                   </Select>
                 </div>
 
-                {/* ✅ Province/State Select depends on country */}
                 <div className="space-y-1.5">
                   <Label>{form.country === "USA" ? "State" : "Province"}</Label>
                   <Select
@@ -604,7 +605,9 @@ export default function CreateUpdateUser() {
                     disabled={!form.country}
                   >
                     <SelectTrigger className="bg-white/80">
-                      <SelectValue placeholder={!form.country ? "Pick country first" : "Select"} />
+                      <SelectValue
+                        placeholder={!form.country ? "Pick country first" : "Select"}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       {regionOptions.map((r) => (
@@ -626,24 +629,41 @@ export default function CreateUpdateUser() {
                   />
                 </div>
 
+                {/* Role fixed */}
                 <div className="space-y-1.5 md:col-span-2">
-                  <Label>Roles</Label>
-                  <MultiSelect
-                    options={allRoles.map((r) => r.name)}
-                    selected={form.roles}
-                    onChange={(roles) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        roles: roles.filter((r) => r === "Admin" || r === "User") as RoleName[],
-                      }))
-                    }
+                  <Label>Role</Label>
+                  <Input value="User" disabled className="bg-white/80" />
+                  <div className="text-xs text-slate-500">
+                    Only one role is available right now.
+                  </div>
+                </div>
+
+                {/* Password */}
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label>Password</Label>
+                  <Input
+                    type="password"
+                    value={form.password || ""}
+                    onChange={setField("password")}
+                    placeholder={isEdit ? "Leave blank to keep current password" : ""}
+                    required={!isEdit}
+                    className="placeholder:text-gray-400"
                   />
-                  <div className="text-xs text-slate-500">Allowed roles: Admin, User</div>
+                  {isEdit && (
+                    <div className="text-xs text-slate-500">
+                      Leave blank to keep the current password.
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-1">
-                <Button type="button" variant="ghost" className="h-9" onClick={() => navigate("/users")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-9"
+                  onClick={() => navigate("/users")}
+                >
                   Cancel
                 </Button>
 

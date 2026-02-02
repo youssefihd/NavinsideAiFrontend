@@ -236,28 +236,61 @@ const truckLoaderCSS = `
 }
 .truck-bob { animation: suspension 1.1s ease-in-out infinite; }
 `;
-
-const mockLoads: LoadRow[] = [
-  { id: "NI-10293", shipper: "Acme Foods - Chicago, IL", client: "FreshMart DC - Toronto, ON", profit: 548.25, dateISO: "2025-11-01" },
-  { id: "NI-10212", shipper: "Maple Packing - Montreal, QC", client: "Cost-Plus DC - Boston, MA", profit: 421.0, dateISO: "2025-10-21" },
-  { id: "NI-10177", shipper: "Green Farms - Waterloo, ON", client: "City Grocers - Buffalo, NY", profit: 389.5, dateISO: "2025-10-10" },
-];
-
-const mockDocs = ["Invoice", "POD", "Bill of Lading", "Load Confirmation"];
+type LoadDTO = {
+  id: number; // or string
+  loadNumber?: string; // if you have NI-10293 etc
+  pickupNumber?: string;
+  shipperName?: string;
+  clientName?: string;
+  profit?: number;
+  deliveryDate?: string; // ISO
+  createdAt?: string;    // ISO
+  shipperId?: number;
+};
 
 /* -----------------------------
   Component
 ------------------------------*/
 
 export default function PartnersShippers() {
+  const [loads, setLoads] = useState<LoadDTO[]>([]);
+const [loadsLoading, setLoadsLoading] = useState(false);
+const [loadsError, setLoadsError] = useState<string | null>(null);
+ const companyId = localStorage.getItem("companyId") || undefined;
+const fetchLoads = async (opts?: { shipperId?: number }) => {
+  try {
+    setLoadsLoading(true);
+    setLoadsError(null);
+       
+
+    // If your backend supports filtering, pass shipperId/companyId
+    const res = await api.get<LoadDTO[]>("/api/loads", {
+      params: {
+        companyId,
+        ...(opts?.shipperId ? { shipperId: opts.shipperId } : {}),
+      },
+    });
+
+    setLoads(res.data ?? []);
+  } catch (e: any) {
+    setLoads([]);
+    setLoadsError(e?.response?.data?.message ?? e?.message ?? "Failed to load loads");
+  } finally {
+    setLoadsLoading(false);
+  }
+};
+
+React.useEffect(() => {
+  fetchLoads(); // get all on first mount
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [companyId]);
+
   const fieldControlClass =
     "h-11 w-full rounded-xl border border-slate-200/70 bg-white/95 px-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:ring-sky-100";
 
   const LANGUAGES = ["English", "Mandarin", "Spanish", "Arabic", "French", "Hindi"];
 
   // tenant/companyId
-  const companyId = useMemo(() => localStorage.getItem("companyId") || "", []);
-
   // Form state
   const [company, setCompany] = useState<ShipperCompanyForm>(() => buildDefaultCompany());
   const [contacts, setContacts] = useState<Contact[]>(() => [buildContact()]);
@@ -973,103 +1006,101 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {mockLoads.map((row) => {
-                    const embedId = row.id.replace(/[^0-9]/g, "") || row.id;
-                    const shipperMeta = splitCompanyLocation(row.shipper);
-                    const clientMeta = splitCompanyLocation(row.client);
-                    return (
-                      <TableRow key={row.id}>
-                        <TableCell className="font-medium">
-                          <div className="flex items-center gap-2">
-                            <Badge variant="outline">{row.id}</Badge>
-                            <span className="text-xs text-gray-500">{new Date(row.dateISO).toLocaleDateString()}</span>
-                          </div>
-                        </TableCell>
+                 {loads.map((l) => {
+  const loadLabel = l.loadNumber ?? (l.id ? `NI-${l.id}` : "—");
+  const shipperLabel = l.shipperName ?? "—";
+  const clientLabel = l.clientName ?? "—";
+  const profit = Number(l.profit ?? 0);
 
-                        <TableCell>
-                          <span
-                            onMouseEnter={() => setHoverShipper(row.id)}
-                            onMouseLeave={() => setHoverShipper(null)}
-                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
-                          >
-                            <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-                            <motion.span layout className="whitespace-nowrap">
-                              <AnimatePresence initial={false} mode="popLayout">
-                                <motion.span
-                                  key={hoverShipper === row.id ? "company" : "location"}
-                                  initial={{ opacity: 0, y: 4 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  exit={{ opacity: 0, y: -4 }}
-                                  transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
-                                  className="inline-block"
-                                >
-                                  {hoverShipper === row.id ? shipperMeta.company ?? shipperMeta.location ?? "—" : shipperMeta.location ?? shipperMeta.company ?? "—"}
-                                </motion.span>
-                              </AnimatePresence>
-                            </motion.span>
-                          </span>
-                        </TableCell>
+  const dateISO = l.deliveryDate ?? l.createdAt ?? new Date().toISOString();
+  const embedId = String(l.id);
 
-                        <TableCell>
-                          <span
-                            onMouseEnter={() => setHoverClient(row.id)}
-                            onMouseLeave={() => setHoverClient(null)}
-                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
-                          >
-                            <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-                            <motion.span layout className="whitespace-nowrap">
-                              <AnimatePresence initial={false} mode="popLayout">
-                                <motion.span
-                                  key={hoverClient === row.id ? "company" : "location"}
-                                  initial={{ opacity: 0, y: 4 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  exit={{ opacity: 0, y: -4 }}
-                                  transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
-                                  className="inline-block"
-                                >
-                                  {hoverClient === row.id ? clientMeta.company ?? clientMeta.location ?? "—" : clientMeta.location ?? clientMeta.company ?? "—"}
-                                </motion.span>
-                              </AnimatePresence>
-                            </motion.span>
-                          </span>
-                        </TableCell>
+  const shipperMeta = splitCompanyLocation(shipperLabel);
+  const clientMeta = splitCompanyLocation(clientLabel);
 
-                        <TableCell className="text-right font-semibold">{dollars(row.profit)}</TableCell>
+  return (
+    <TableRow key={embedId}>
+      <TableCell className="font-medium">
+        <div className="flex items-center gap-2">
+          <Badge variant="outline">{loadLabel}</Badge>
+          <span className="text-xs text-gray-500">{new Date(dateISO).toLocaleDateString()}</span>
+        </div>
+      </TableCell>
 
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <Button variant="ghost" className="gap-2 hover:bg-sky-50" onClick={() => window.open(`/loads/update/${embedId}`, "_blank", "noopener,noreferrer")}>
-                              <Eye className="h-4 w-4" />
-                              View
-                            </Button>
+      <TableCell>
+        {/* same hover UI */}
+        <span
+          onMouseEnter={() => setHoverShipper(embedId)}
+          onMouseLeave={() => setHoverShipper(null)}
+          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+        >
+          <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
+          <motion.span layout className="whitespace-nowrap">
+            <AnimatePresence initial={false} mode="popLayout">
+              <motion.span
+                key={hoverShipper === embedId ? "company" : "location"}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
+                className="inline-block"
+              >
+                {hoverShipper === embedId
+                  ? shipperMeta.company ?? shipperMeta.location ?? "—"
+                  : shipperMeta.location ?? shipperMeta.company ?? "—"}
+              </motion.span>
+            </AnimatePresence>
+          </motion.span>
+        </span>
+      </TableCell>
 
-                            <Dialog open={false}>
-                              <DialogTrigger asChild>
-                                <Button variant="ghost" className="gap-2 hover:bg-violet-50">
-                                  <FileText className="h-4 w-4" />
-                                  Docs
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent className="max-w-lg">
-                                <DialogHeader>
-                                  <DialogTitle>Documents — {row.id}</DialogTitle>
-                                  <DialogDescription>Invoice, POD, BOL, Confirmation</DialogDescription>
-                                </DialogHeader>
-                                <div className="grid grid-cols-2 gap-3">
-                                  {mockDocs.map((d) => (
-                                    <Button key={d} variant="outline" className="justify-start">
-                                      <FileText className="h-4 w-4 mr-2" />
-                                      {d}
-                                    </Button>
-                                  ))}
-                                </div>
-                              </DialogContent>
-                            </Dialog>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
+      <TableCell>
+        {/* same hover UI */}
+        <span
+          onMouseEnter={() => setHoverClient(embedId)}
+          onMouseLeave={() => setHoverClient(null)}
+          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+        >
+          <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
+          <motion.span layout className="whitespace-nowrap">
+            <AnimatePresence initial={false} mode="popLayout">
+              <motion.span
+                key={hoverClient === embedId ? "company" : "location"}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
+                className="inline-block"
+              >
+                {hoverClient === embedId
+                  ? clientMeta.company ?? clientMeta.location ?? "—"
+                  : clientMeta.location ?? clientMeta.company ?? "—"}
+              </motion.span>
+            </AnimatePresence>
+          </motion.span>
+        </span>
+      </TableCell>
+
+      <TableCell className="text-right font-semibold">{dollars(profit)}</TableCell>
+
+      <TableCell className="text-right">
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            variant="ghost"
+            className="gap-2 hover:bg-sky-50"
+            onClick={() => window.open(`/loads/update/${embedId}`, "_blank", "noopener,noreferrer")}
+          >
+            <Eye className="h-4 w-4" />
+            View
+          </Button>
+
+          {/* if you don't have docs from backend yet, remove this button entirely */}
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+})}
+
                 </TableBody>
               </Table>
             </div>
