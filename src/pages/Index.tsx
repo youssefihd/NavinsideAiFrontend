@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import axios from "@/lib/axios";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { useNavigate } from "react-router-dom";
+
 import {
   Eye,
   TrendingUp,
@@ -797,6 +799,7 @@ interface Task {
   remindOnTime?: string;
   remindAt?: string;
   done?: boolean;
+  loadId?: number | null;
 }
 
 type TaskPriorityApi = "HIGH" | "MEDIUM" | "LOW";
@@ -813,6 +816,7 @@ interface TaskApi {
   remindAt?: string;
   done?: boolean;
   assignedTo?: string | null;
+  loadId?: number | null;
 }
 
 interface TaskDtoPayload {
@@ -851,6 +855,7 @@ function mapApiTaskToUi(t: TaskApi): Task {
     remindOnTime: t.remindOnTime ?? undefined,
     remindAt: t.remindAt ?? undefined,
     done: t.done ?? false,
+     loadId: t.loadId ?? null,
   };
 }
 function buildTaskDtoFromDraft(args: {
@@ -892,6 +897,7 @@ function composeLocal(dateStr: string, timeStr: string) {
 }
 
 function TaskList() {
+  const navigate = useNavigate();
   const THEME: Record<
     TaskPriority,
     {
@@ -1363,21 +1369,40 @@ const saveTask = async () => {
                     </div>
                   </div>
                 </label>
+<div className="relative z-[1] flex items-center gap-2">
+  {/* ✅ Show load id if exists */}
+  {t.loadId != null && (
+    <span className="text-[11px] text-gray-500">Load #{t.loadId}</span>
+  )}
 
-                <div className="relative z-[1] flex items-center gap-2">
-                  <button
-                    onClick={() => openEdit(t)}
-                    className="inline-flex items-center gap-1 text-xs text-sky-700 hover:underline"
-                  >
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </button>
-                  <button
-                    onClick={() => void removeTask(t.id)}
-                    className="text-xs text-rose-600 hover:underline"
-                  >
-                    Remove
-                  </button>
-                </div>
+  {/* ✅ View */}
+  {t.loadId != null && (
+    <button
+      onClick={() => navigate(`/loads/update/${t.loadId}`)}
+      className="inline-flex items-center gap-1 text-xs text-gray-700 hover:underline"
+      title="View load"
+    >
+      <Eye className="h-3.5 w-3.5" /> View
+    </button>
+  )}
+
+  {/* Edit */}
+  <button
+    onClick={() => openEdit(t)}
+    className="inline-flex items-center gap-1 text-xs text-sky-700 hover:underline"
+  >
+    <Pencil className="h-3.5 w-3.5" /> Edit
+  </button>
+
+  {/* Remove */}
+  <button
+    onClick={() => void removeTask(t.id)}
+    className="text-xs text-rose-600 hover:underline"
+  >
+    Remove
+  </button>
+</div>
+
               </div>
             );
           })

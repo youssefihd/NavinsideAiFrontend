@@ -39,6 +39,7 @@ import AutocompleteInput from "@/components/common/AutocompleteInput";
         ClipboardList,
         X,
       } from "lucide-react";
+import { FEEDBACK_TARGETS } from "@/constants/feedback";
 
 type CarrierContactDTO = {
   id?: number;
@@ -301,6 +302,29 @@ useEffect(() => {
         const [hoverShipper, setHoverShipper] = useState<string | null>(null);
         const [hoverConsignee, setHoverConsignee] = useState<string | null>(null);
 const companyId = localStorage.getItem("companyId") || "";
+const userId = localStorage.getItem("userId") || undefined;
+const [username, setUsername] = useState<string | null>(null);
+
+const fetchUser = async () => {
+  if (!userId) return null;
+
+  try {
+    const res = await api.get("/api/users/getuser", {
+      params: { id: userId }
+    });
+setUsername(res.data);
+    return res.data; // <-- username (String)
+  } catch (err) {
+    console.error("Error fetching username:", err);
+    return null;
+  }
+};
+
+
+React.useEffect(() => {
+  fetchUser(); // get all on first mount
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [userId]);
   const [loads, setLoads] = useState<LoadDTO[]>([]);
 const [loadsLoading, setLoadsLoading] = useState(false);
 const [loadsError, setLoadsError] = useState<string | null>(null);
@@ -390,32 +414,97 @@ useEffect(() => {
         /* ---------------------------------
           Rating + comments
         ---------------------------------- */
-        const [comments, setComments] = useState<Comment[]>([
-          {
-            id: uid("cm"),
-            company: "Aurora Produce Group",
-            author: "Lena M.",
-            rating: 5,
-            atISO: "2025-10-29T14:25:00Z",
-            text: "On-time payer. Prefers email invoices by Friday EOD.",
-          },
-          {
-            id: uid("cm"),
-            company: "Summit Cold Chain",
-            author: "Andre M.",
-            rating: 4,
-            atISO: "2025-10-12T10:05:00Z",
-            text: "Requests PODs in the same email as invoices. Flexible dock as long as carrier calls ahead.",
-          },
-          {
-            id: uid("cm"),
-            company: "Greenleaf Organics",
-            author: "Priya D.",
-            rating: 3,
-            atISO: "2025-09-18T08:40:00Z",
-            text: "Payments slowed during Q3. Currently back on 35-day terms. Weekend pickup windows available.",
-          },
-        ]);
+type FeedbackDTO = {
+  id: number;
+  username: string;
+  companyName: string;
+  rating: number;
+  comment: string;
+  createdAt: string; // ISO
+  targetId?: number;
+};
+  // Ratings/comments UI
+   const [feedback, setFeedback] = useState<FeedbackDTO[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const FEEDBACK_TYPE: FeedbackTarget = FEEDBACK_TARGETS.CARRIER;
+  const hasSelectedCompany = !searchMode && Boolean(selectedCarrier?.id);
+  const targetId = hasSelectedCompany ? Number(selectedCarrier?.id) : undefined;
+  const selectedCompanyName = hasSelectedCompany
+    ? (selectedCarrier?.label ?? company.name ?? "").trim()
+    : "";
+  const visibleFeedback =
+    hasSelectedCompany && Number.isFinite(targetId)
+      ? feedback.filter((f) => Number(f.targetId) === Number(targetId))
+      : [];
+  const averageFeedbackRating = useMemo(() => {
+    if (!visibleFeedback.length) return 0;
+    const sum = visibleFeedback.reduce((acc, f) => acc + (Number(f.rating) || 0), 0);
+    return sum / visibleFeedback.length;
+  }, [visibleFeedback]);
+  
+  const fetchFeedback = async (targetId: number) => {
+    try {
+      setFeedbackLoading(true);
+      setFeedbackError(null);
+  
+      const res = await api.get<FeedbackDTO[]>("/api/feedback", {
+        params: { targetType: FEEDBACK_TYPE, targetId },
+      });
+  
+      setFeedback(res.data ?? []);
+    } catch (e: any) {
+      setFeedback([]);
+      setFeedbackError(e?.response?.data?.message ?? e?.message ?? "Failed to load feedback");
+    } finally {
+      setFeedbackLoading(false);
+    }
+  };
+  React.useEffect(() => {
+    if (!hasSelectedCompany || !selectedCompanyName) {
+      setFeedback([]);
+      setFeedbackError(null);
+      setFeedbackLoading(false);
+      return;
+    }
+
+    fetchFeedback(targetId!);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasSelectedCompany, selectedCompanyName, targetId]);
+  
+  const submitComment = async () => {
+    if (!hasSelectedCompany || !selectedCompanyName) {
+      toast({ title: "Select a company", description: "Choose a company before adding feedback." });
+      return;
+    }
+
+    const text = draftCompanyRatingComment.trim();
+    const rating = company.companyRating ?? 0;
+    if (!text || rating <= 0) {
+      toast({ title: "Missing info", description: "Add a rating (1-5) and a comment." });
+      return;
+    }
+  
+    try {
+      const res = await api.post<FeedbackDTO>(
+        "/api/feedback",
+        {
+          targetType: FEEDBACK_TYPE,
+          targetId,
+          companyName: selectedCompanyName,
+          rating,
+          comment: text,
+        },
+        { params: { userId } }
+      );
+  
+      setFeedback((prev) => [res.data, ...prev]);
+      setDraftCompanyRatingComment("");
+      toast({ title: "Posted", description: "Feedback saved." });
+    } catch (e: any) {
+      toast({ title: "Post failed", description: e?.response?.data?.message ?? e?.message ?? "Error" });
+    }
+  };
         const [draftCompanyRatingComment, setDraftCompanyRatingComment] = useState("");
 
         /* ---------------------------------
@@ -497,29 +586,7 @@ useEffect(() => {
           setContacts((arr) => (arr.length === 1 ? arr : arr.filter((c) => c.id !== id)));
         };
 
-        const submitComment = () => {
-          const text = draftCompanyRatingComment.trim();
-          if (!text) return;
-
-          // persist to company (this is what you send to backend)
-          updateCompany("companyRatingComment", text);
-
-          // show in UI list
-          setComments((arr) => [
-            {
-              id: uid("cm"),
-              author: "You",
-              company: company.name || "Navinside Carrier",
-              rating: company.companyRating || 0,
-              atISO: new Date().toISOString(),
-              text,
-            },
-            ...arr,
-          ]);
-
-          // clear only the draft input
-          setDraftCompanyRatingComment("");
-        };
+       
 const handleSaveCarrier = async () => {
   try {
     const dto: CarrierDTO = {
@@ -573,7 +640,10 @@ const handleSaveCarrier = async () => {
       companyRatingComment: company.companyRatingComment ?? "",
     };
 
-    const res = await api.post("/api/carriers", dto, { params: { companyId } });
+    const isUpdate = Number.isFinite(carrierId);
+    const res = isUpdate
+      ? await api.put(`/api/carriers/${carrierId}`, dto, { params: { companyId } })
+      : await api.post("/api/carriers", dto, { params: { companyId } });
 
     const savedId = Number(res.data?.id ?? carrierId);
     if (Number.isFinite(savedId)) {
@@ -595,6 +665,15 @@ const handleSaveCarrier = async () => {
     });
   }
 };
+ type FeedbackDTO = {
+  id: number;
+  username: string;
+  companyName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+};
+
 
 const loadCarrierDetailsAndAutofill = async (id: number) => {
   const res = await api.get<CarrierDTO>(`/api/carriers/${id}`, {
@@ -1175,74 +1254,113 @@ onChange={(e) => updateCompany("website", e.target.value)}
 
           {/* Right: Rating & Quick Reviews */}
           <Card className="border-violet-100/60 bg-gradient-to-br from-white via-violet-50/40 to-sky-50/40 backdrop-blur shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-lg font-semibold flex items-center gap-2">
-                Rating Summary
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Rating display */}
-              <div className="flex flex-col items-center text-center">
-                <div className="mb-2">
-                  <StaticStars value={company.companyRating || 0} size={18} />
-                </div>
-                <div className="text-sm text-gray-600">{company.companyRating ? `${company.companyRating}/5 stars` : "No rating yet"}</div>
+           <CardHeader>
+             <CardTitle className="text-lg font-semibold flex items-center gap-2">
+               Rating Summary
+             </CardTitle>
+           </CardHeader>
+         
+           <CardContent className="space-y-4">
+             {/* Rating display */}
+             <div className="flex flex-col items-center text-center">
+               <div className="mb-2">
+      
+               </div>
+              <div className="text-sm text-gray-600">
+                {company.companyRating ? `${company.companyRating}/5 stars` : "No rating yet"}
               </div>
-              <div className="flex items-center justify-center gap-1">
-                {[1,2,3,4,5].map((star) => (
-                  <Star
-                    key={star}
-                    size={22}
-                    className={`cursor-pointer transition-colors ${
-                      star <= (company.companyRating || 0)
-                        ? "fill-yellow-400 text-yellow-400"
-                        : "text-gray-300 hover:text-yellow-300"
-                    }`}
-                    onClick={() => updateCompany("companyRating", star)}
-                  />
-                ))}
+              <div className="text-xs text-gray-500">
+                {visibleFeedback.length
+                  ? `Avg from reviews: ${averageFeedbackRating.toFixed(1)}/5`
+                  : "No reviews yet"}
               </div>
-              <div className="text-xs text-gray-400 text-center">Rating syncs automatically once loads deliver.</div>
+             </div>
+         
+             <div className="flex items-center justify-center gap-1">
+               {[1, 2, 3, 4, 5].map((star) => (
+                 <Star
+                   key={star}
+                   size={22}
+                   className={`cursor-pointer transition-colors ${
+                     star <= (company.companyRating || 0)
+                       ? "fill-yellow-400 text-yellow-400"
+                       : "text-gray-300 hover:text-yellow-300"
+                   }`}
+                   onClick={() => updateCompany("companyRating", star)}
+                 />
+               ))}
+             </div>
+         
+             <div className="text-xs text-gray-400 text-center">
+               Rating syncs automatically once loads deliver.
+             </div>
+         
+             <Separator />
+         
+             {/* Feedback feed */}
+             <div className="space-y-3">
+               <div className="flex items-center justify-between text-sm font-semibold text-gray-700">
+                 <span>Recent feedback</span>
+        <span className="text-xs font-normal text-gray-500">
+          {hasSelectedCompany ? visibleFeedback.length : 0} reviews
+        </span>
+      </div>
+ 
+      <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
+        {!hasSelectedCompany && (
+          <div className="text-sm text-gray-500">Select a company to view feedback.</div>
+        )}
 
-              <Separator />
-
-              {/* Comment feed */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-sm font-semibold text-gray-700">
-                  <span>Recent feedback</span>
-                  <span className="text-xs font-normal text-gray-500">{comments.length} reviews</span>
-                </div>
-                <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
-                  {comments.map((c) => (
-                    <div key={c.id} className="rounded-xl border border-slate-100 bg-white/80 p-3 shadow-sm">
-                      <div className="flex flex-wrap items-center justify-between text-xs text-gray-500">
-                        <span className="font-semibold text-gray-700">{c.company}</span>
-                        <span>{c.author}</span>
-                      </div>
-                      <div className="mt-1 flex items-center gap-2">
-                        <StaticStars value={c.rating} size={14} />
-                        <span className="text-[10px] text-gray-400">{new Date(c.atISO).toLocaleDateString()}</span>
-                      </div>
-                      <p className="mt-1 text-sm leading-snug text-gray-800">{c.text}</p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">Add comment</label>
-                  <Input
-                    value={draftCompanyRatingComment}
-                    onChange={(e) => setDraftCompanyRatingComment(e.target.value)}
-                    placeholder="Company rating comment..."
-                    className={fieldControlClass}
-                  />
-                  <Button variant="outline" onClick={submitComment}>
-                    Post
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        {hasSelectedCompany && feedbackLoading && (
+          <div className="text-sm text-gray-500">Loading feedback...</div>
+        )}
+ 
+        {hasSelectedCompany && !feedbackLoading && feedbackError && (
+          <div className="text-sm text-red-600">{feedbackError}</div>
+        )}
+ 
+        {hasSelectedCompany && !feedbackLoading && !feedbackError && visibleFeedback.length === 0 && (
+          <div className="text-sm text-gray-500">No feedback yet.</div>
+        )}
+ 
+        {hasSelectedCompany &&
+          visibleFeedback.map((f) => (
+          <div key={f.id} className="rounded-xl border border-slate-100 bg-white/80 p-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between text-xs text-gray-500">
+              <span className="font-semibold text-gray-700">{f.companyName}</span>
+              <span>{f.username}</span>
+            </div>
+         
+                     <div className="mt-1 flex items-center gap-2">
+                      
+                       <span className="text-[10px] text-gray-400">
+                         {new Date(f.createdAt).toLocaleDateString()}
+                       </span>
+                     </div>
+ 
+            <p className="mt-1 text-sm leading-snug text-gray-800">{f.comment}</p>
+          </div>
+        ))}
+      </div>
+ 
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-gray-700">Add comment</label>
+ 
+        <Input
+          value={draftCompanyRatingComment}
+          onChange={(e) => setDraftCompanyRatingComment(e.target.value)}
+          placeholder={hasSelectedCompany ? "Company rating comment..." : "Select a company to add feedback"}
+          className={fieldControlClass}
+          disabled={!hasSelectedCompany}
+        />
+ 
+        <Button variant="outline" onClick={submitComment} disabled={!hasSelectedCompany}>
+          Post
+        </Button>
+      </div>
+             </div>
+           </CardContent>
+         </Card>
         </div>
 
       {/* ===================== NEW SECTION (between Company Details and Contacts) ===================== */}

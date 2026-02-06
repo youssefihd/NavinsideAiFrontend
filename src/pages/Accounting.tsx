@@ -36,31 +36,39 @@ type SimpleCol = {
 };
 
 type AccountingRow = {
-  id: number;
+  loadId: number;
 
-  invoiceNumber: string; // display only
-  purchaseOrder: string; // pickupNumber
+  pickupCompanyName: string;
+  pickupAddress: string;
+  pickupCity: string;
+  pickupProvince: string;
+  pickupCountry: string;
 
-  clientName: string;
+  equipment: string;
+
   carrierName: string;
 
-  pickupDate?: string | null;
+  totalPrice: number;
+  additionalChargesTotalPrice: number;
+
+  deliveryCompanyName: string;
+  deliveryAddress: string;
+  deliveryCity: string;
+  deliveryProvince: string;
+  deliveryCountry: string;
+
+  totalCost: number;
+  additionalChargesTotalCost: number;
+
   deliveryDate?: string | null;
 
-  price: number;
-  additionalCharges: number;
-  total: number;
+  arStatus: "SUBMITTED" | "OVERDUE" | "PAID";
+  arDueDate?: string | null;
+  arDaysOutstanding?: number | null;
 
-  arStatus: string;
-
-  cost: number;
-  costAdditionalcharges: number;
-  costTotal: number;
-
-  apDue?: string | null;
-  apStatus: string;
-
-  netProfit: number;
+  apStatus: "SUBMITTED" | "OVERDUE" | "PAID";
+  apDueDate?: string | null;
+  apDaysOutstanding?: number | null;
 };
 
 function SimpleTable<T>({ columns, data }: { columns: SimpleCol[]; data: T[] }) {
@@ -712,9 +720,6 @@ function ManageTermsDialog({
 
         <div className="space-y-4">
           <div className="flex items-center gap-3">
-            <label className="text-sm text-slate-600 w-40">
-              Default terms (days)
-            </label>
             <input
               type="number"
               className="w-28 rounded border px-2 py-1"
@@ -916,7 +921,7 @@ const toggleStatus = useCallback(
     if (startDate) params.startDate = startDate;
     if (endDate) params.endDate = endDate;
 
-    api.get("/api/loads", { params })
+    api.get("/api/accounting", { params })
       .then((res) => {
         const loads = Array.isArray(res.data) ? res.data : [];
 
@@ -939,7 +944,7 @@ const toggleStatus = useCallback(
           const costTotal = cost + addCost;
 
           return {
-            id: Number(l.id),
+            loadId: Number(l.loadId),
             invoiceNumber: `LOAD-${l.id}`,
             purchaseOrder: String(l.pickupNumber ?? ""),
             clientName: String(l.clientCompanyName ?? l.client?.name ?? ""),
@@ -1293,10 +1298,6 @@ const toggleStatus = useCallback(
           </div>
 
           <div className="ms-auto flex items-center gap-2">
-            <span className="text-xs text-slate-600">
-              Default terms: <span className="font-semibold">{defaultTerms}d</span>
-            </span>
-            <Button variant="outline" size="sm" onClick={() => setTermsOpen(true)}>Terms</Button>
 
             <Button variant="outline" onClick={exportCsv}>Export CSV</Button>
           </div>

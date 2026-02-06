@@ -9,7 +9,7 @@ import { Eye, Copy, Plus, Search, MapPin } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
 /* -----------------------------
-   Types
+   Typesgrid
 ------------------------------ */
 export interface LoadSummary {
   id: number;
@@ -254,22 +254,29 @@ function splitCompanyLocation(value?: string) {
 
 function HoverCompanyLocationPill({
   rowId,
-  value,
+  company,
   hoveredRowId,
   setHoveredRowId,
   icon,
+  onHoverFetch,
+  locationText,
 }: {
   rowId: number;
-  value?: string | null;
+  company?: string | null;
   hoveredRowId: number | null;
   setHoveredRowId: (id: number | null) => void;
   icon: React.ReactNode;
-}) {
-  const meta = splitCompanyLocation(value ?? undefined);
 
+  // new:
+  onHoverFetch: (id: number) => void;
+  locationText: string;
+}) {
   return (
     <span
-      onMouseEnter={() => setHoveredRowId(rowId)}
+      onMouseEnter={() => {
+        setHoveredRowId(rowId);
+        onHoverFetch(rowId); // ✅ fetch once on hover
+      }}
       onMouseLeave={() => setHoveredRowId(null)}
       className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
     >
@@ -284,8 +291,7 @@ function HoverCompanyLocationPill({
             transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
             className="inline-block"
           >
-            {/* ✅ default: company | hover: location */}
-            {hoveredRowId === rowId ? meta.location ?? meta.company ?? "—" : meta.company ?? meta.location ?? "—"}
+            {hoveredRowId === rowId ? (locationText || "—") : (company || "—")}
           </motion.span>
         </AnimatePresence>
       </motion.span>
@@ -352,6 +358,39 @@ function GridTable({
   // Adjust these to your layout width; designed to fit without sideways scroll.
   const gridCols =
     "grid-cols-[1.05fr_1.65fr_1.65fr_1fr_0.9fr_0.9fr_0.9fr]";
+type LoadHoverDetails = {
+  shipperCity?: string | null;
+  shipperProvince?: string | null;
+  consigneeCity?: string | null;
+  consigneeProvince?: string | null;
+};
+
+const hoverCacheRef = useRef<Record<number, LoadHoverDetails>>({});
+const [hoverDetails, setHoverDetails] = useState<Record<number, LoadHoverDetails>>({});
+
+const fetchHoverDetails = async (loadId: number) => {
+  // already cached
+  if (hoverCacheRef.current[loadId]) return;
+
+  try {
+    const companyId = localStorage.getItem("companyId") || undefined;
+    const res = await api.get(`/api/loads/${loadId}`, { params: { companyId } });
+
+    const d = res.data ?? {};
+    const details: LoadHoverDetails = {
+      shipperCity: d.shipperCity ?? null,
+      shipperProvince: d.shipperProvince ?? null,
+      consigneeCity: d.consigneeCity ?? null,
+      consigneeProvince: d.consigneeProvince ?? null,
+    };
+
+    hoverCacheRef.current[loadId] = details;
+    setHoverDetails((prev) => ({ ...prev, [loadId]: details }));
+  } catch (e) {
+    // avoid spamming requests if it fails
+    hoverCacheRef.current[loadId] = {};
+  }
+};
 
   const [hoverPickup, setHoverPickup] = useState<number | null>(null);
   const [hoverDelivery, setHoverDelivery] = useState<number | null>(null);
@@ -395,26 +434,40 @@ function GridTable({
             </Cell>
 
             {/* Pickup: default company, hover city */}
-            <Cell>
-              <HoverCompanyLocationPill
-                rowId={l.id}
-                value={l.shipperCompanyName ?? "—"}
-                hoveredRowId={hoverPickup}
-                setHoveredRowId={setHoverPickup}
-                icon={<MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />}
-              />
-            </Cell>
+           {/* Pickup */}
+<Cell>
+  <HoverCompanyLocationPill
+    rowId={l.id}
+    company={l.shipperCompanyName ?? "—"}
+    hoveredRowId={hoverPickup}
+    setHoveredRowId={setHoverPickup}
+    icon={<MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />}
+    onHoverFetch={fetchHoverDetails}
+    locationText={
+      hoverDetails[l.id]
+        ? `${hoverDetails[l.id]?.shipperCity ?? "—"}, ${hoverDetails[l.id]?.shipperProvince ?? "—"}`
+        : "Loading..."
+    }
+  />
+</Cell>
 
-            {/* Delivery: default company, hover city */}
-            <Cell>
-              <HoverCompanyLocationPill
-                rowId={l.id}
-                value={l.consigneeCompanyName ?? "—"}
-                hoveredRowId={hoverDelivery}
-                setHoveredRowId={setHoverDelivery}
-                icon={<MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />}
-              />
-            </Cell>
+{/* Delivery */}
+<Cell>
+  <HoverCompanyLocationPill
+    rowId={l.id}
+    company={l.consigneeCompanyName ?? "—"}
+    hoveredRowId={hoverDelivery}
+    setHoveredRowId={setHoverDelivery}
+    icon={<MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />}
+    onHoverFetch={fetchHoverDetails}
+    locationText={
+      hoverDetails[l.id]
+        ? `${hoverDetails[l.id]?.consigneeCity ?? "—"}, ${hoverDetails[l.id]?.consigneeProvince ?? "—"}`
+        : "Loading..."
+    }
+  />
+</Cell>
+
 
             {/* Status untouched */}
             <Cell>

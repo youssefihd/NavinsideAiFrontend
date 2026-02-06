@@ -225,7 +225,6 @@ function PageHeader({
   autoSaveActive,
   onDownloadLC,
   onDownloadBOL,
-  onInvoice,
   onOpenPodManager,
   onDownloadAllPod,
   onOpenTaskSheet,
@@ -236,6 +235,10 @@ function PageHeader({
   goPrev,
   goNext,
   isPopupMode,
+  isCreateMode,
+   onInvoice,
+  onSendInvoice,
+  canSendInvoice,
 }: {
   id?: string;
   nextId?: number | null;
@@ -257,7 +260,10 @@ function PageHeader({
   hasPendingSearch: boolean;
   goPrev: () => void;
   goNext: () => void;
+  isCreateMode: boolean;
   isPopupMode: boolean,
+   onSendInvoice: () => void;
+  canSendInvoice: boolean;
 }) {
   const [openDocs, setOpenDocs] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -399,11 +405,31 @@ const navigate = useNavigate();
                 </div>
 
                 <div className="rounded-2xl border p-3">
-                  <div className="mb-2 text-sm font-semibold">Invoice</div>
-                  <Button variant="outline" onClick={onInvoice}>
-                    <FileText className="h-4 w-4 mr-2" /> View
-                  </Button>
-                </div>
+  <div className="mb-2 text-sm font-semibold">Invoice</div>
+
+  <div className="flex gap-2">
+    <Button variant="outline" onClick={onInvoice}>
+      <FileText className="h-4 w-4 mr-2" /> View
+    </Button>
+
+    <Button
+      onClick={onSendInvoice}
+      disabled={!canSendInvoice}
+      className="bg-gradient-to-r from-sky-600 to-violet-600 text-white disabled:opacity-60"
+      title={!canSendInvoice ? "Status must be DELIVERED" : "Send invoice to client A/P"}
+    >
+      <Send className="h-4 w-4 mr-2" />
+      Send
+    </Button>
+  </div>
+
+  {!canSendInvoice && (
+    <div className="mt-2 text-[11px] text-gray-500">
+      You can send invoice only when status is <b>Delivered</b>.
+    </div>
+  )}
+</div>
+
 
                 <div className="rounded-2xl border p-3">
                   <div className="mb-2 text-sm font-semibold">Proof of Delivery</div>
@@ -428,22 +454,26 @@ const navigate = useNavigate();
           )}
 
           {/* Save */}
-          <button
-            onClick={handleSaveClick}
-            className={`flex items-center gap-1 rounded-md px-4 py-1.5 text-sm font-medium text-white transition-all duration-300 ${
-              saving
-                ? "bg-green-600"
-                : "bg-gradient-to-r from-sky-600 to-violet-600 hover:brightness-110"
-            }`}
-          >
-            {saving ? (
-              <>
-                <Check className="h-4 w-4" /> Saved
-              </>
-            ) : (
-              <>Save</>
-            )}
-          </button>
+    {isCreateMode && (
+  <button
+    onClick={handleSaveClick}
+    disabled={saving}
+    className={`flex items-center gap-1 rounded-md px-4 py-1.5 text-sm font-medium text-white transition-all duration-300 ${
+      saving
+        ? "bg-green-600"
+        : "bg-gradient-to-r from-sky-600 to-violet-600 hover:brightness-110"
+    }`}
+  >
+    {saving ? (
+      <>
+        <Check className="h-4 w-4" /> Saved
+      </>
+    ) : (
+      <>Save</>
+    )}
+  </button>
+)}
+
         </div>
       </div>
   );
@@ -488,6 +518,7 @@ const INITIAL_FORM: AnyObj = {
   clientId: null,
 clientName:"",
   // Shipper
+  carrierContactName: "",
   shipperId: null,
   shipperCompanyName: "",
   shipperContact: "",
@@ -597,6 +628,8 @@ export default
 function CreateLoad() {
   const { id: paramId } = useParams();
   const id = paramId;
+  const isCreateMode = !id; // create page has no id
+
   const navigate = useNavigate();
  const [searchMode, setSearchMode] = useState(false);
   const [searchResults, setSearchResults] = useState<FakeLoad[]>([]);
@@ -620,7 +653,8 @@ function CreateLoad() {
   const [shippers, setShippers] = useState<any[]>([]);
   const [consignees, setConsignees] = useState<any[]>([]);
   const [equipments, setEquipments] = useState<any[]>([]);
-  const [updates, setUpdates] = useState<any[]>([]);
+ const [updates, setUpdates] = useState<any[]>([]);
+
   const [newUpdate, setNewUpdate] = useState("");
 
   const [status, setStatus] = useState<StatusValue>("Quoting");
@@ -930,15 +964,6 @@ useEffect(() => {
   console.log("=".repeat(50));
 }, [id, paramId]);
 
-  useEffect(() => {
-          const companyId = localStorage.getItem("companyId");
-    if (!id) return;
-    api.get(`/api/loads/${id}`, {
-        params: { companyId }
-      })
-      .then((res) => setUpdates(res.data))
-      .catch(() => toast({ title: "Error", description: "Failed to load data." }));
-  }, [id]);
 const [clientSearchTerm, setClientSearchTerm] = useState("");
 const [isLoadingClients, setIsLoadingClients] = useState(false);
 useEffect(() => {
@@ -1076,19 +1101,49 @@ const openCharges = async (type: "price" | "cost") => {
   if (type === "price") setPriceCharges(rows);
   else setCostCharges(rows);
 };
+const fetchUpdates = useCallback(async () => {
+  if (!id) return;
+  const companyId = localStorage.getItem("companyId");
+  if (!companyId) return;
+
+  try {
+    const res = await api.get(`/loads/${id}/updates`, {
+      params: { companyId },
+    });
+
+     setUpdates(Array.isArray(res.data) ? res.data : []);
+  } catch (e) {
+    console.error("Failed to fetch updates", e);
+    setUpdates([]);
+  }
+}, [id]);
+
+const postUpdate = async () => {
+  if (!id || !newUpdate.trim()) return;
+
+  const companyId = localStorage.getItem("companyId");
+  if (!companyId) return;
+
+  try {
+    await api.post(
+      `/loads/${id}/updates`,
+      { message: newUpdate.trim() },
+      { params: { companyId } }
+    );
+
+    setNewUpdate("");
+    await fetchUpdates(); // ✅ always refresh from DB
+  } catch (e) {
+    toast({ title: "Error", description: "Submission failed." });
+  }
+};
 
 
-  const postUpdate = async () => {
-    if (!id || !newUpdate.trim()) return;
-    try {
-      await api.post(`/loads/${id}/updates`, { message: newUpdate });
-      const res = await api.get(`/loads/${id}/updates`);
-      setUpdates(res.data);
-      setNewUpdate("");
-    } catch {
-      toast({ title: "Error", description: "Submission failed." });
-    }
-  };
+useEffect(() => {
+  if (!id) return;
+  fetchUpdates();
+}, [id, fetchUpdates]);
+
 
  const downloadPdf = () => {
   if (!id) return;
@@ -1101,24 +1156,75 @@ const openCharges = async (type: "price" | "cost") => {
     if (!id) return;
   window.open(`/billoflading/${id}`, "_blank", "noopener,noreferrer");
   };
+const sendInvoice = async () => {
+   const companyId = localStorage.getItem("companyId");
+  if (!id) return;
 
-  const viewInvoice = async () => {
-    if (!id) return;
-    try {
-      const response = await api.get(`/pdf/invoice/${id}`, { responseType: "blob" });
-      const blob = new Blob([response.data], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `INVOICE_${id}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      toast({ title: "Error", description: "Failed to open invoice." });
+  // ✅ Only allow on DELIVERED in UI (backend also checks)
+  if (fixStatus(status) !== "DELIVERED") {
+    toast({
+      title: "Not allowed",
+      description: "Load must be DELIVERED before sending invoice.",
+      variant: "destructive",
+    });
+    return;
+  }
+
+  try {
+    setInvoiceSent(false); // optional
+    await api.post(
+    `/pdf/invoice/send/${id}`,
+    null, // 👈 no body
+    {
+      params: { companyId }, // 👈 query params go here
     }
-  };
+  );
+
+    setInvoiceSent(true);
+
+    toast({
+      title: "Invoice sent",
+      description: "Sent to client A/P + CC you + company accounting.",
+    });
+  } catch (e: any) {
+    toast({
+      title: "Error",
+      description: e?.response?.data?.message || "Failed to send invoice.",
+      variant: "destructive",
+    });
+  }
+};
+
+ const viewInvoice = async () => {
+  if (!id) return;
+
+  const companyId = localStorage.getItem("companyId");
+  if (!companyId) {
+    toast({ title: "Error", description: "Company not found." });
+    return;
+  }
+
+  try {
+    const response = await api.get(`/pdf/invoice/${id}`, {
+      params: { companyId },      // ✅ inject companyId
+      responseType: "blob",
+    });
+
+    const blob = new Blob([response.data], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `INVOICE_${id}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    URL.revokeObjectURL(url);
+  } catch {
+    toast({ title: "Error", description: "Failed to open invoice." });
+  }
+};
 
  const openPodManager = async () => {
   if (!id) return;
@@ -1968,6 +2074,7 @@ const deleteTask = async (taskId: string) => {
   const selectedConsignee = consignees.find((c) => c.id === form.consigneeId);
   const headerStatusValue = searchMode ? (searchStatus || SEARCH_STATUS_ANY) : status;
   const autoSaveActive = isAutoSaving || hasPendingAutoSave;
+  
 
   /* ---------------------------------
      Render
@@ -2021,6 +2128,7 @@ const deleteTask = async (taskId: string) => {
   onOpenTaskSheet={async () => {
   setOpenTask(true);
   await Promise.all([fetchCompanyUsers(), fetchTasks()]);
+  
 }}
 
   searchMode={searchMode}
@@ -2029,7 +2137,11 @@ const deleteTask = async (taskId: string) => {
   hasPendingSearch={hasPendingSearch}
   goPrev={goPrev}
   goNext={goNext}
-  isPopupMode={isPopupMode}   // 🟢 THIS LINE
+  isPopupMode={isPopupMode}
+  isCreateMode={isCreateMode}
+  onSendInvoice={sendInvoice}
+canSendInvoice={!searchMode && fixStatus(status) === "DELIVERED" && !!id}
+  // 🟢 THIS LINE
 />
 
 
@@ -2130,40 +2242,55 @@ const deleteTask = async (taskId: string) => {
           </div>
         </div>
 
-        {/* Row 2: Pickup - Dropoff - Purchase Order */}
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
-          <div>
-            <label className="block text-xs font-medium mb-1">Pickup Number</label>
-            <Input
-              name="pickupNumber"
-              value={form.pickupNumber || ""}
-              onChange={handleChange}
-              readOnly={!searchMode}
-              className={`h-9 ${searchMode ? "" : "bg-gray-100"}`}
-              placeholder={searchMode ? "Enter pickup number" : undefined}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">Dropoff Number</label>
-            <Input
-              name="dropoffNumber"
-              value={form.dropoffNumber || ""}
-              onChange={handleChange}
-              readOnly={!searchMode}
-              className={`h-9 ${searchMode ? "" : "bg-gray-100"}`}
-              placeholder={searchMode ? "Enter dropoff number" : undefined}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">Purchase Order</label>
-            <Input
-              name="purchaseOrder"
-              value={form.purchaseOrder || ""}
-              onChange={handleChange}
-              className="h-9"
-            />
-          </div>
-        </div>
+       {/* Row 2: Pickup - Dropoff - Tracking Number - Purchase Order */}
+<div className="mt-3 grid gap-3 md:grid-cols-4">
+  <div>
+    <label className="block text-xs font-medium mb-1">Pickup Number</label>
+    <Input
+      name="pickupNumber"
+      value={form.pickupNumber || ""}
+      onChange={handleChange}
+      readOnly={!searchMode}
+      className={`h-9 ${searchMode ? "" : "bg-gray-100"}`}
+      placeholder={searchMode ? "Enter pickup number" : undefined}
+    />
+  </div>
+
+  <div>
+    <label className="block text-xs font-medium mb-1">Dropoff Number</label>
+    <Input
+      name="dropoffNumber"
+      value={form.dropoffNumber || ""}
+      onChange={handleChange}
+      readOnly={!searchMode}
+      className={`h-9 ${searchMode ? "" : "bg-gray-100"}`}
+      placeholder={searchMode ? "Enter dropoff number" : undefined}
+    />
+  </div>
+
+  {/* ✅ NEW FIELD */}
+  <div>
+    <label className="block text-xs font-medium mb-1">Tracking Number</label>
+    <Input
+      name="trackingNumber"
+      value={form.trackingNumber || ""}
+      onChange={handleChange}
+      className="h-9"
+      placeholder="e.g. 1Z999AA10123456784"
+    />
+  </div>
+
+  <div>
+    <label className="block text-xs font-medium mb-1">Purchase Order</label>
+    <Input
+      name="purchaseOrder"
+      value={form.purchaseOrder || ""}
+      onChange={handleChange}
+      className="h-9"
+    />
+  </div>
+</div>
+
       </SectionCard>
 
       {/* Carrier details popup (sheet) — rating is READ-ONLY view */}
@@ -2185,11 +2312,12 @@ const deleteTask = async (taskId: string) => {
               <div>
                 <label className="block text-xs font-medium mb-1">Contact</label>
                 <Input
-                  name="carrierDispatcher"
-                  value={form.carrierDispatcher || ""}
-                  onChange={handleChange}
-                  className="h-9"
-                />
+  name="carrierContactPerson"
+  value={form.carrierContactPerson || ""}
+  onChange={handleChange}
+  className="h-9"
+/>
+
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Company Number</label>
@@ -3288,18 +3416,20 @@ value={
           const carrier = carriers.find((c) => c.id === val?.id);
           if (carrier) {
             // User selected from dropdown - populate all fields
-            updateForm((p: AnyObj) => ({
-              ...p,
-              carrierId: carrier.id,
-              carrierContactPerson: carrier.arContactName ?? "",
-              carrierCompanyName: carrier.companyName || carrier.name || "",
-              carrierDispatcher: carrier.dispatcher ?? "",
-              carrierEmail: carrier.email ?? "",
-              carrierAddress: carrier.address ?? "",
-              carrierCompanyNumber: carrier.phone ?? "",
-              carrierCompanyRating: carrier.companyRating ?? null,
-            }));
-            setCarrierRating(carrier.companyRating ?? 0);
+        setCarrierRating(carrier.rating ?? 0);
+
+updateForm((p) => ({
+  ...p,
+  carrierId: carrier.id,
+  carrierCompanyName: carrier.name ?? carrier.companyName ?? "",
+  carrierEmail: carrier.email ?? "",
+  carrierCompanyNumber: carrier.phone ?? "",
+  carrierRating: carrier.rating ?? 0,   // ✅ persist in form state too
+carrierContactPerson: carrier?.contacts?.[0]?.fullName ?? "",
+   carrierAddress: carrier.address1 ?? "",  // ✅ correct // UI-only unless backend supports it
+}));
+
+
           } else {
             // User cleared selection
             updateForm((p: AnyObj) => ({

@@ -1296,7 +1296,6 @@ const toggleStatus = useCallback(
             <span className="text-xs text-slate-600">
               Default terms: <span className="font-semibold">{defaultTerms}d</span>
             </span>
-            <Button variant="outline" size="sm" onClick={() => setTermsOpen(true)}>Terms</Button>
 
             <Button variant="outline" onClick={exportCsv}>Export CSV</Button>
           </div>

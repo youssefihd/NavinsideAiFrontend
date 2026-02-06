@@ -1,10 +1,14 @@
-// src/components/layout/Navbar.tsx (or wherever yours lives)
-// UPDATED:
-// - Country is Select (Canada/USA only)
-// - Province/State becomes dependent Select (changes based on country)
-// - Province resets when country changes
-// - Keeps your exact layout + click-outside behavior + avatar upload UX
-// - No extra deps
+// FILE: src/components/layout/Navbar.tsx
+// FULL, fixed Navbar for your CURRENT backend controller
+// ✅ Uses region (not province)
+// ✅ Uses fileToBase64 -> avatarBase64
+// ✅ Fixes country normalization (clean)
+// ✅ Fixes DOB key (uses dob)
+// ✅ Fixes PUT URL to match your controller: PUT /api/users/{id}
+// ✅ Sends only safe fields (no roles/companyId/etc.)
+// ✅ Country Select (CANADA/USA) + Region dependent Select
+// ✅ Resets region when country changes
+// ✅ Keeps your popup UX + click-outside behavior
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -18,93 +22,29 @@ import { CalendarIcon } from "lucide-react";
 import { format, isAfter } from "date-fns";
 import api from "@/lib/axios";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { fileToBase64 } from "@/lib/fileToBase64";
 
 interface NavbarProps {
   username?: string;
   email?: string;
 }
-const normalizeCountryFromApi = (c?: string): CountryCode => {
-  const v = (c || "").trim().toUpperCase();
-  if (v === "CANADA" || v === "CA") return "CANADA";
-  if (v === "USA" || v === "UNITED STATES" || v === "US") return "USA";
-  if (v === "CANADA") return "CANADA";
-  if (v === "CANADA".toUpperCase()) return "CANADA";
-  if (v === "CANADA") return "CANADA";
-  if (v === "CANADA") return "CANADA";
-  if (v === "CANADA") return "CANADA";
-
-  // Handles "Canada" / "Usa"
-  if (v === "CANADA") return "CANADA";
-  if (v === "USA") return "USA";
-  if (v === "CANADA".toUpperCase()) return "CANADA";
-
-  // simplest:
-  if (v === "CANADA") return "CANADA";
-  if (v === "USA") return "USA";
-
-  // fallback for "Canada"
-  if (v === "CANADA") return "CANADA";
-  if (v === "CANADA") return "CANADA";
-
-  // better explicit:
-  if (v === "CANADA") return "CANADA";
-  if (v === "USA") return "USA";
-  if (v === "CANADA") return "CANADA";
-  if (v === "USA") return "USA";
-
-  // final fallback:
-  if (v === "CANADA" || v === "CANADA".toUpperCase()) return "CANADA";
-  if (v === "USA" || v === "USA".toUpperCase()) return "USA";
-  if (v === "CANADA") return "CANADA";
-
-  // handle "Canada"
-  if (v === "CANADA") return "CANADA";
-  if (v === "USA") return "USA";
-
-  // ok:
-  if ((c || "").trim().toLowerCase() === "canada") return "CANADA";
-  if ((c || "").trim().toLowerCase() === "usa") return "USA";
-  if ((c || "").trim().toLowerCase() === "united states") return "USA";
-  return "";
-};
-
-const toApiCountry = (c: CountryCode): string | null => {
-  if (c === "CANADA") return "Canada";
-  if (c === "USA") return "USA";
-  return null;
-};
-
-const codeToLabel = (code: string, country: CountryCode): string | null => {
-  const list = country === "CANADA" ? CANADA_PROVINCES : country === "USA" ? USA_STATES : [];
-  return list.find(x => x.value === code)?.label ?? null;
-};
-
-const labelToCode = (labelOrCode: string, country: CountryCode): string => {
-  const v = (labelOrCode || "").trim();
-  if (!v) return "";
-  const list = country === "CANADA" ? CANADA_PROVINCES : country === "USA" ? USA_STATES : [];
-  // if it already is a code (ON, QC, CA, NY)
-  if (list.some(x => x.value === v)) return v;
-  // if backend sends full name ("Ontario", "Quebec")
-  const hit = list.find(x => x.label.toLowerCase() === v.toLowerCase());
-  return hit?.value ?? "";
-};
 
 type CountryCode = "CANADA" | "USA" | "";
 
 interface UserProfile {
+  userId?: string; // backend uses userId
   username: string;
   email: string;
   firstName?: string;
   lastName?: string;
   avatarBase64?: string;
   phone?: string;
-  dob?: string;
+  dob?: string; // LocalDate string "YYYY-MM-DD" (best)
   address?: string;
   city?: string;
-  region?: string; // province/state code
+  region?: string; // "ON"/"QC"/"NY"...
   zip?: string;
-  country?: string;
+  country?: CountryCode | string; // backend might return "Canada"
 }
 
 /* -----------------------------
@@ -180,6 +120,38 @@ const USA_STATES: Array<{ value: string; label: string }> = [
   { value: "WY", label: "Wyoming" },
 ];
 
+/* -----------------------------
+   Helpers
+------------------------------ */
+const normalizeCountryFromApi = (c?: string): CountryCode => {
+  const v = (c ?? "").trim().toLowerCase();
+  if (["canada", "ca"].includes(v)) return "CANADA";
+  if (["usa", "us", "united states", "united states of america"].includes(v)) return "USA";
+  return "";
+};
+
+// Backend stores "Canada" or "USA"
+const toApiCountry = (c: CountryCode): string => {
+  if (c === "CANADA") return "Canada";
+  if (c === "USA") return "USA";
+  return "";
+};
+
+const labelToCode = (labelOrCode: string, country: CountryCode): string => {
+  const v = (labelOrCode || "").trim();
+  if (!v) return "";
+  const list = country === "CANADA" ? CANADA_PROVINCES : country === "USA" ? USA_STATES : [];
+  if (list.some((x) => x.value === v)) return v;
+  const hit = list.find((x) => x.label.toLowerCase() === v.toLowerCase());
+  return hit?.value ?? "";
+};
+
+const safeCalendarDate = (dob?: string): Date | undefined => {
+  if (!dob) return undefined;
+  const d = new Date(dob.length === 10 ? `${dob}T00:00:00` : dob);
+  return isNaN(d.getTime()) ? undefined : d;
+};
+
 export function Navbar({ username = "", email = "" }: NavbarProps) {
   const [user, setUser] = useState<UserProfile>({ username, email });
   const [form, setForm] = useState<UserProfile>({ username, email });
@@ -188,30 +160,35 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
   const [savedFlash, setSavedFlash] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
+  // Load current user
   useEffect(() => {
     api
       .get("/api/users/me")
       .then((res) => {
-  const raw = res.data as UserProfile;
+        const raw = res.data as UserProfile;
 
-  const uiCountry = normalizeCountryFromApi(raw.country);
-  const uiRegion = labelToCode(raw.region || "", uiCountry);
+        const uiCountry = normalizeCountryFromApi(raw.country as string);
+        const uiRegion = labelToCode(raw.region || "", uiCountry);
 
-  const mapped: UserProfile = {
-    ...raw,
-    country: uiCountry,   // "CANADA" / "USA"
-    region: uiRegion,     // "ON" / "QC" / "NY" ...
-  };
+        const mapped: UserProfile = {
+          ...raw,
+          country: uiCountry,
+          region: uiRegion,
+          dob: raw.dob ? String(raw.dob).slice(0, 10) : undefined,
+        };
 
-  setUser(mapped);
-  setForm((f) => ({ ...f, ...mapped }));
-})
-
-      .catch(() => setForm((f) => ({ ...f, username, email })));
+        setUser(mapped);
+        setForm((f) => ({ ...f, ...mapped }));
+      })
+      .catch(() => {
+        setUser({ username, email });
+        setForm({ username, email });
+      });
   }, [username, email]);
 
   const initials = (user.firstName || user.username || "U")
     .split(" ")
+    .filter(Boolean)
     .map((n) => n[0])
     .join("")
     .toUpperCase();
@@ -219,6 +196,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
   // Click-outside to close
   useEffect(() => {
     if (!open) return;
+
     const onDocClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (!panelRef.current) return;
@@ -231,6 +209,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
         setOpen(false);
       }
     };
+
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
   }, [open]);
@@ -251,19 +230,59 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
     setForm((prev) => ({
       ...prev,
       country: v,
-      province: "", // reset dependent field ✅
+      region: "", // ✅ reset dependent field
     }));
   };
 
-  const onProvinceChange = (v: string) => {
-    setForm((prev) => ({ ...prev, province: v }));
+  const onRegionChange = (v: string) => {
+    setForm((prev) => ({ ...prev, region: v }));
+  };
+
+  const handleImageUpload = async (file: File) => {
+    try {
+      const b64 = await fileToBase64(file);
+      setForm((prev) => ({ ...prev, avatarBase64: b64 }));
+    } catch (e) {
+      console.error("Failed to read image:", e);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files?.[0];
+    if (file) void handleImageUpload(file);
   };
 
   const handleSave = async () => {
     try {
       setSaving(true);
-      await api.put("/users/me", form);
-      setUser(form);
+
+      // Your backend only supports PUT /api/users/{id}
+      const id = user.userId;
+      if (!id) {
+        console.error("Missing userId from /api/users/me response");
+        return;
+      }
+
+      // Send only editable fields (do NOT send roles/companyId/userId)
+      const payload: Partial<UserProfile> = {
+        firstName: form.firstName || "",
+        lastName: form.lastName || "",
+        username: form.username || "",
+        email: form.email || "",
+        phone: form.phone || "",
+        address: form.address || "",
+        city: form.city || "",
+        zip: form.zip || "",
+        region: form.region || "",
+        country: toApiCountry((form.country || "") as CountryCode) || "",
+        dob: form.dob ? form.dob.slice(0, 10) : undefined,
+        avatarBase64: form.avatarBase64,
+      };
+
+      await api.put(`/api/users/${id}`, payload);
+
+      setUser((prev) => ({ ...prev, ...form }));
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 1100);
     } catch (e) {
@@ -271,21 +290,6 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleImageUpload = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const imageUrl = e.target?.result as string;
-      setForm((prev) => ({ ...prev, profilePicture: imageUrl }));
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    const file = e.dataTransfer.files?.[0];
-    if (file) handleImageUpload(file);
   };
 
   const logout = () => {
@@ -376,7 +380,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => e.target.files?.[0] && handleImageUpload(e.target.files[0])}
+                onChange={(e) => e.target.files?.[0] && void handleImageUpload(e.target.files[0])}
               />
 
               <div className="min-w-0">
@@ -426,7 +430,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 <Input
                   placeholder="Eg: +1 (514) 555-0199"
                   value={form.phone || ""}
-                  onChange={handleChange("direct")}
+                  onChange={handleChange("phone")}
                   className="placeholder:text-gray-400"
                 />
               </div>
@@ -442,37 +446,21 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label>Date of Birth</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className={`w-full justify-start text-left font-normal ${!form.dob ? "text-gray-400" : ""}`}
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4 opacity-70" />
-                      {form.dob ? format(new Date(form.dob), "PPP") : "Select date"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={form.dob ? new Date(form.dob) : undefined}
-                      onSelect={(date) => {
-                        if (date && !isAfter(date, new Date())) {
-                          setForm((prev) => ({
-                            ...prev,
-                            dateOfBirth: date.toISOString(),
-                          }));
-                        }
-                      }}
-                      disabled={(date) => isAfter(date, new Date())}
-                      className="[&_.rdp-day:hover]:bg-sky-100 [&_.rdp-day_selected]:bg-sky-500 [&_.rdp-day_selected]:text-white [&_.rdp-day_today]:ring-1 [&_.rdp-day_today]:ring-sky-400"
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
-              </div>
+         <div className="space-y-1.5">
+  <Label>Date of Birth</Label>
+  <Input
+    type="date"
+    name="dob"
+    value={form.dob || ""}
+    max={new Date().toISOString().slice(0, 10)} // prevent future dates
+    onChange={(e) =>
+      setForm((prev) => ({
+        ...prev,
+        dob: e.target.value || null, // yyyy-mm-dd → LocalDate ✅
+      }))
+    }
+  />
+</div>
 
               <div className="space-y-1.5 md:col-span-2">
                 <Label>Address 1</Label>
@@ -494,7 +482,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 />
               </div>
 
-              {/* ✅ Country Select */}
+              {/* Country */}
               <div className="space-y-1.5">
                 <Label>Country</Label>
                 <Select value={(form.country || "") as CountryCode} onValueChange={onCountryChange}>
@@ -508,14 +496,10 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 </Select>
               </div>
 
-              {/* ✅ Province/State dependent Select */}
+              {/* Region */}
               <div className="space-y-1.5">
                 <Label>{form.country === "USA" ? "State" : "Province"}</Label>
-                <Select
-                  value={form.region || ""}
-                  onValueChange={onProvinceChange}
-                  disabled={!form.country}
-                >
+                <Select value={form.region || ""} onValueChange={onRegionChange} disabled={!form.country}>
                   <SelectTrigger className="bg-white/80">
                     <SelectValue placeholder={!form.country ? "Pick country first" : "Select"} />
                   </SelectTrigger>

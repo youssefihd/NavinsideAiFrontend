@@ -7,17 +7,29 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-/**
- * Signup step 1 – Company information
- *
- * Collects the company's details in the first step of signup. A
- * selection allows the user to specify whether the company is a
- * 3PL, Freight Broker, or Carrier. After completing this form,
- * the data is persisted to local storage and the user proceeds to
- * the user‑information step (`/signup2`).
- */
+import { fileToBase64 } from "@/lib/fileToBase64";
+
 export default function Signup() {
   const navigate = useNavigate();
+const [form, setForm] = useState({
+  companyName: "",
+  companyAddress: "",
+  companyCity: "",
+  companyRegion: "",
+  companyZip: "",
+  companyCountry: "Canada",
+  companyPREmail: "",
+  companyDispatchEmail: "",
+  companyPhone: "",
+  companyWebsite: "",
+  companyType: "3PL",
+  companyPayableTerms: "",
+  companyReceivableTerms: "",
+  companyLogo: null as File | null,         
+  companyLogoBase64: "" as string,  
+    employeesRange: "1-5",
+  revenueRange: "$250K - $1M",         
+});
 
   // Provincial/state options keyed by country
   const regionOptions: { [key: string]: string[] } = {
@@ -90,21 +102,7 @@ export default function Signup() {
     ],
   };
 
-  // Company form state
-  const [form, setForm] = useState({
-    companyName: "",
-    companyAddress: "",
-    companyCity: "",
-    companyRegion: "",
-    companyZip: "",
-    companyCountry: "Canada",
-    companyPREmail: "",
-    companyDispatchEmail: "",
-    companyPhone: "",
-    companyWebsite: "",
-    companyType: "3PL",
-  });
-
+ 
   // Handle input/select changes
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
@@ -114,24 +112,48 @@ export default function Signup() {
   };
 
   // Persist company info and advance to step 2
-  const handleNext = (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      // persist to local storage so signup2 can pick it up
-      localStorage.setItem(
-        "signupCompanyInfo",
-        JSON.stringify(form),
-      );
-      navigate("/signup2");
-    } catch (err) {
-      toast({
-        title: "Unable to continue",
-        description: "An error occurred while saving your company info.",
-        variant: "destructive",
-      });
-    }
-  };
+ const handleNext = async (e: React.FormEvent) => {
+  e.preventDefault();
 
+  try {
+    let logoBase64 = "";
+
+    if (form.companyLogo) {
+      logoBase64 = await fileToBase64(form.companyLogo);
+    }
+
+    // Build the object you actually want to store
+    const companyInfo = {
+      companyName: form.companyName,
+      companyAddress: form.companyAddress,
+      companyCity: form.companyCity,
+      companyRegion: form.companyRegion,
+      companyZip: form.companyZip,
+      companyCountry: form.companyCountry,
+
+      accountingEmail: form.companyPREmail,          // ✅ rename to match backend DTO
+      dispatchEmail: form.companyDispatchEmail,      // ✅ rename to match backend DTO
+      companyPhone: form.companyPhone,
+      companyWebsite: form.companyWebsite,
+      companyType: form.companyType,
+      payableTerms: form.companyPayableTerms ? Number(form.companyPayableTerms) : null,
+      receivableTerms: form.companyReceivableTerms ? Number(form.companyReceivableTerms) : null,
+
+      companyLogoBase64: logoBase64,  
+        employeesRange: form.employeesRange,
+  revenueRange: form.revenueRange,               // ✅ sendable string
+    };
+
+    localStorage.setItem("signupCompanyInfo", JSON.stringify(companyInfo));
+    navigate("/signup2");
+  } catch (err) {
+    toast({
+      title: "Unable to continue",
+      description: "An error occurred while saving your company info.",
+      variant: "destructive",
+    });
+  }
+};
   return (
     <div
       className="min-h-screen bg-cover bg-center relative"
@@ -198,8 +220,8 @@ export default function Signup() {
                     type="file"
                     accept="image/*"
                     onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) setForm((prev) => ({ ...prev, companyLogo: file }));
+                      const file = e.target.files?.[0]??null;
+                       setForm((prev) => ({ ...prev, companyLogo: file }));
                     }}
                     className="hidden"
                   />
@@ -366,8 +388,44 @@ export default function Signup() {
                     onChange={handleChange}
                   />
                   </div>
-                </div>
-              </div>
+                   </div>
+    <Label htmlFor="employeesRange">Employees</Label>
+    <select
+      id="employeesRange"
+      name="employeesRange"
+      value={form.employeesRange}
+      onChange={handleChange}
+      className="mt-0 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
+    >
+      <option value="1-5">1-5</option>
+      <option value="6-15">6-15</option>
+      <option value="16-50">16-50</option>
+      <option value="51-150">51-150</option>
+      <option value="151-500">151-500</option>
+      <option value="500+">500+</option>
+    </select>
+
+
+  {/* ✅ NEW: Revenue Range */}
+  <div>
+    <Label htmlFor="revenueRange">Revenue</Label>
+    <select
+      id="revenueRange"
+      name="revenueRange"
+      value={form.revenueRange}
+      onChange={handleChange}
+      className="mt-0 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
+    >
+      <option value="&lt; $250K">&lt; $250K</option>
+      <option value="$250K - $1M">$250K - $1M</option>
+      <option value="$1M - $5M">$1M - $5M</option>
+      <option value="$5M - $20M">$5M - $20M</option>
+      <option value="$20M - $100M">$20M - $100M</option>
+      <option value="$100M+">$100M+</option>
+    </select>
+  </div>
+</div>
+
               {/* Buttons */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Button
