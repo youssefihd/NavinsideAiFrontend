@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import Partners from "./pages/Partners";
 import Signup from "./pages/Signup.tsx";
 import Signup2 from "./pages/signup2.tsx";
+import Invoice from "./pages/Invoice.tsx";
 // Layout
 import { MainLayout } from "./components/layout/MainLayout";
 
@@ -110,6 +111,7 @@ const App = () => {
           {ready && (
             <BrowserRouter basename={basename}>
               <Routes>
+              <Route path="/invoice" element={<Invoice />} />
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
               <Route path="/signup2" element={<Signup2 />} />
