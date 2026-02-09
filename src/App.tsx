@@ -111,7 +111,7 @@ const App = () => {
           {ready && (
             <BrowserRouter basename={basename}>
               <Routes>
-              <Route path="/invoice" element={<Invoice />} />
+              <Route path="/invoice/:id" element={<Invoice />} />
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
               <Route path="/signup2" element={<Signup2 />} />

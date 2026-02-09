@@ -13,6 +13,16 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription } from "@/components/ui/sheet";
 import AutocompleteInput from "@/components/common/AutoCompleteInput";
@@ -119,7 +129,7 @@ const STATUS_LABELS: Record<StatusValue, string> = {
 };
 
 const countryProvinceMap: Record<string, string[]> = {
-  CANADA: [
+  Canada: [
     "Ontario","Quebec","British Columbia","Alberta","Manitoba","New Brunswick",
     "Newfoundland and Labrador","Nova Scotia","Prince Edward Island","Saskatchewan",
   ],
@@ -411,16 +421,6 @@ const navigate = useNavigate();
     <Button variant="outline" onClick={onInvoice}>
       <FileText className="h-4 w-4 mr-2" /> View
     </Button>
-
-    <Button
-      onClick={onSendInvoice}
-      disabled={!canSendInvoice}
-      className="bg-gradient-to-r from-sky-600 to-violet-600 text-white disabled:opacity-60"
-      title={!canSendInvoice ? "Status must be DELIVERED" : "Send invoice to client A/P"}
-    >
-      <Send className="h-4 w-4 mr-2" />
-      Send
-    </Button>
   </div>
 
   {!canSendInvoice && (
@@ -513,6 +513,7 @@ function UpdateMessage({ text }: { text: string }) {
 
 const INITIAL_FORM: AnyObj = {
   status: "Quoting",
+  delivered: false,
   trackingNumber: "",
   purchaseOrder: "",
   clientId: null,
@@ -896,7 +897,7 @@ useEffect(() => {
       
       // ✅ FIX: Map the backend data to the form
       const mappedForm = mapLoadToForm(data);
-      console.log("📝 Mapped form data:", mappedForm);
+      mappedForm.delivered = Boolean(data.delivered);
       
       setForm(mappedForm);
       setStatus(fixStatus(data.status));
@@ -1018,8 +1019,6 @@ const handleStatusChange = (newStatus: StatusValue) => {
 };
 
 const handleHeaderStatusChange = (value: string) => {
-  console.log("🔍 Status change requested:", value);
-  console.log("🔍 Current status:", status);
   
   if (searchMode) {
     if (value === SEARCH_STATUS_ANY) {
@@ -1033,12 +1032,36 @@ const handleHeaderStatusChange = (value: string) => {
   }
   
   const fixedStatus = fixStatus(value);
-  console.log("🔍 Fixed status:", fixedStatus);
+if (fixedStatus === "DELIVERED" && !Boolean(form.delivered)) {
+  pendingStatusRef.current = fixedStatus;
+  setShowDeliveredModal(true);
+  return; // stop here
+}
+
+setStatus(fixedStatus);
+updateForm((prev) => ({ ...prev, status: fixedStatus }));
   
-  setStatus(fixedStatus);
-  updateForm((prev) => ({ ...prev, status: fixedStatus }));
-  
-  console.log("🔍 Status updated to:", fixedStatus);
+};
+const confirmDeliveredYes = async () => {
+  const s = pendingStatusRef.current ?? "DELIVERED";
+
+  // ✅ update UI + autosave payload
+  updateForm((p: AnyObj) => ({
+    ...p,
+    status: s,
+    delivered: true,
+  }));
+  setStatus(s);
+
+  // optional: force save now
+  await flushAutoSave({ force: true });
+
+  setShowDeliveredModal(false);
+  pendingStatusRef.current = null;
+};
+const confirmDeliveredNo = () => {
+  setShowDeliveredModal(false);
+  pendingStatusRef.current = null;
 };
 
 const chargesForDrawer = chargeType === "price" ? priceCharges : costCharges;
@@ -1151,6 +1174,7 @@ useEffect(() => {
 };
 
 
+const pendingDeliveredStatusRef = useRef<StatusValue | null>(null);
 
   const downloadBillOfLading = async () => {
     if (!id) return;
@@ -1194,7 +1218,10 @@ const sendInvoice = async () => {
     });
   }
 };
-
+const handleGetInvoice = () => {
+  if (!id) return; // id = load id
+  navigate(`/invoice/${id}`);
+};
  const viewInvoice = async () => {
   if (!id) return;
 
@@ -1369,6 +1396,7 @@ useEffect(() => {
     id?: string | number | null;
     charges?: AdditionalChargeDTO[];
     carrierRating?: number;
+    
   }
 ) => {
   const totals = computeFreightTotals(f.freightItems || []);
@@ -1399,6 +1427,7 @@ return {
     
     // Basic fields
     status: fixStatus(f.status),
+    delivered: Boolean(f.delivered),
    pickupDate: normalizeLocalDate(f.pickupDate),
 deliveryDate: normalizeLocalDate(f.deliveryDate),
     price: Number(f.price) || 0,
@@ -1636,6 +1665,8 @@ delete (payload as any).dropoffNumber;
     const ok = await flushAutoSave({ showToast: true, force: true });
     if (!ok) throw new Error("Manual save failed.");
   };
+const [showDeliveredModal, setShowDeliveredModal] = useState(false);
+const pendingStatusRef = useRef<StatusValue | null>(null);
 
 
    /* ---------------------------------
@@ -2122,7 +2153,7 @@ const deleteTask = async (taskId: string) => {
   autoSaveActive={autoSaveActive}
   onDownloadLC={downloadPdf}
   onDownloadBOL={downloadBillOfLading}
-  onInvoice={viewInvoice}
+  onInvoice={handleGetInvoice}
   onOpenPodManager={openPodManager}
   onDownloadAllPod={downloadAllPod}
   onOpenTaskSheet={async () => {
@@ -2144,6 +2175,46 @@ canSendInvoice={!searchMode && fixStatus(status) === "DELIVERED" && !!id}
   // 🟢 THIS LINE
 />
 
+<AlertDialog open={showDeliveredModal} onOpenChange={setShowDeliveredModal}>
+  <AlertDialogContent>
+    <AlertDialogHeader>
+      <AlertDialogTitle>Mark as Delivered?</AlertDialogTitle>
+      <AlertDialogDescription>
+        Are you sure this load is Delivered.
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+
+    <AlertDialogFooter>
+      <AlertDialogCancel
+        onClick={() => {
+          pendingDeliveredStatusRef.current = null;
+          setShowDeliveredModal(false);
+        }}
+      >
+        No
+      </AlertDialogCancel>
+
+      <AlertDialogAction
+        onClick={() => {
+          // ✅ user confirmed YES
+          const fixed = pendingDeliveredStatusRef.current ?? "DELIVERED";
+
+          setStatus(fixed);
+          updateForm((p) => ({
+            ...p,
+            status: fixed,
+            delivered: true,
+          }));
+
+          pendingDeliveredStatusRef.current = null;
+          setShowDeliveredModal(false);
+        }}
+      >
+        Yes
+      </AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent>
+</AlertDialog>
 
       {/* Top row: General */}
       <SectionCard title="General" className="basis-[70%]">
@@ -2937,7 +3008,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                   >
                     <SelectTrigger><SelectValue placeholder="Select Country" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="CANADA">Canada</SelectItem>
+                      <SelectItem value="Canada">Canada</SelectItem>
                       <SelectItem value="USA">USA</SelectItem>
                     </SelectContent>
                   </Select>
@@ -3149,7 +3220,7 @@ value={
                   >
                     <SelectTrigger><SelectValue placeholder="Select Country" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="CANADA">Canada</SelectItem>
+                      <SelectItem value="Canada">Canada</SelectItem>
                       <SelectItem value="USA">USA</SelectItem>
                     </SelectContent>
                   </Select>

@@ -79,6 +79,7 @@ type LoadData = {
   accountManagerId?: number | null;
 
   equipmentIds: number[];
+  equipmentTypes: string[];
   additionalCharges: AdditionalCharge[];
 
   totalPrice: number;
@@ -285,7 +286,7 @@ function buildInvoice(load: LoadData | null): InvoiceViewModel {
     src.consigneeCountry,
   ]);
 
-  const equipment = src.equipmentIds?.length ? `EQUIP-${src.equipmentIds.join(", ")}` : "—";
+  const equipment = src.equipmentTypes?.length ? `${src.equipmentTypes.join(", ")}` : "—";
 
   const invoiceDate = toDisplayDate(src.pickupDate); // matches old template behavior
   const dueDate = addDaysDisplay(src.pickupDate, 25);
