@@ -164,6 +164,19 @@ const normalizeCharges = (charges: AdditionalChargeDTO[]) =>
     .filter((c) => c.name !== "" || (Number(c.amount) || 0) !== 0);
 
 /* ---------------------------------
+   FakeLoad type for navigation
+---------------------------------- */
+type FakeLoad = {
+  id: number;
+  clientCompany: string;
+  contact: string;
+  carrier: string;
+  pickupNumber: string;
+  dropoffNumber: string;
+  status: StatusValue;
+};
+
+/* ---------------------------------
    Mock data (for search + tasks demo)
 ---------------------------------- */
 type TaskPriority = "low" | "medium" | "high";
@@ -220,7 +233,11 @@ function SectionCard({
     </section>
   );
 }
-
+type DocItem = {
+  name: string;
+  blobName: string;
+  url: string;
+};
 /* ---------------------------------
    Page Header (Search + Task + Docs + Save)
 ---------------------------------- */
@@ -249,6 +266,20 @@ function PageHeader({
    onInvoice,
   onSendInvoice,
   canSendInvoice,
+  // Pagination props
+  currentPage,
+  totalPages,
+  totalLoads,
+  isLoadingLoads,
+  onPreviousPage,
+  onNextPage,
+   onOpenCarrierInvoiceManager,
+    carrierInvoiceCount,
+  carrierInvoiceFiles,
+  carrierInvoiceLoading,
+  refreshCarrierInvoices,
+  uploadCarrierInvoiceFiles,
+  downloadOneCarrierInvoice,
 }: {
   id?: string;
   nextId?: number | null;
@@ -274,11 +305,29 @@ function PageHeader({
   isPopupMode: boolean,
    onSendInvoice: () => void;
   canSendInvoice: boolean;
+  // Pagination types
+  currentPage: number;
+  totalPages: number;
+  totalLoads: number;
+  isLoadingLoads: boolean;
+  onPreviousPage: () => void;
+  onOpenCarrierInvoiceManager: () => void;
+  carrierInvoiceCount: number;
+  carrierInvoiceFiles: DocItem[];
+  carrierInvoiceLoading: boolean;
+  refreshCarrierInvoices: () => void;
+  uploadCarrierInvoiceFiles: (files: File[]) => Promise<void>;
+  downloadOneCarrierInvoice: (file: DocItem) => Promise<void>;
+  onNextPage: () => void;
 }) {
   const [openDocs, setOpenDocs] = useState(false);
   const [saving, setSaving] = useState(false);
 const navigate = useNavigate();
+const [openCarrierInvoiceSheet, setOpenCarrierInvoiceSheet] = useState(false);
 
+  useEffect(() => {
+    if (openDocs) refreshCarrierInvoices();
+  }, [openDocs, refreshCarrierInvoices]);
   const handleSaveClick = async () => {
     setSaving(true);
     try {
@@ -331,22 +380,55 @@ const navigate = useNavigate();
           </div>
         </div>
 
-        {/* center arrows */}
-        <div className="flex items-center justify-center gap-3 mx-auto">
-          <button
-            onClick={goPrev}
-            className="flex items-center justify-center rounded-full border border-sky-200 bg-white p-2 hover:bg-sky-50 hover:text-sky-700"
-            title="Previous"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <button
-            onClick={goNext}
-            className="flex items-center justify-center rounded-full border border-sky-200 bg-white p-2 hover:bg-sky-50 hover:text-sky-700"
-            title="Next"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+        {/* center arrows with pagination */}
+        <div className="flex flex-col items-center justify-center gap-1 mx-auto">
+          {/* Load navigation arrows */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={goPrev}
+              className="flex items-center justify-center rounded-full border border-sky-200 bg-white p-2 hover:bg-sky-50 hover:text-sky-700"
+              title="Previous Load"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              onClick={goNext}
+              className="flex items-center justify-center rounded-full border border-sky-200 bg-white p-2 hover:bg-sky-50 hover:text-sky-700"
+              title="Next Load"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Pagination controls */}
+          <div className="flex items-center gap-2 text-[11px] text-gray-600">
+            <button
+              onClick={onPreviousPage}
+              disabled={currentPage <= 1 || isLoadingLoads}
+              className="flex items-center justify-center rounded border border-sky-200 bg-white px-2 py-0.5 hover:bg-sky-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Previous Page"
+            >
+              <ArrowLeft className="h-3 w-3" />
+            </button>
+            <span className="min-w-[80px] text-center">
+              {isLoadingLoads ? (
+                <Loader2 className="h-3 w-3 animate-spin inline" />
+              ) : (
+                `Page ${currentPage} / ${totalPages}`
+              )}
+            </span>
+            <button
+              onClick={onNextPage}
+              disabled={currentPage >= totalPages || isLoadingLoads}
+              className="flex items-center justify-center rounded border border-sky-200 bg-white px-2 py-0.5 hover:bg-sky-50 disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Next Page"
+            >
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+          {!isLoadingLoads && totalLoads > 0 && (
+            <span className="text-[10px] text-gray-400">{totalLoads} loads total</span>
+          )}
         </div>
 
         {/* right: Search / Add Task / Documents / Save */}
@@ -388,63 +470,94 @@ const navigate = useNavigate();
             <Plus className="h-4 w-4" /> Add Task
           </button>
 
-          {/* Documents */}
-          <Sheet open={openDocs} onOpenChange={setOpenDocs}>
-            <SheetTrigger asChild>
-              <button className="flex items-center gap-1 rounded-md border border-sky-200 bg-white px-2.5 py-1.5 text-[13px] text-sky-700 hover:bg-sky-50">
-                <FileText className="h-4 w-4" /> Documents
-              </button>
-            </SheetTrigger>
-            <SheetContent side="right" className="w-[420px] sm:w-[520px]">
-              <SheetHeader>
-                <SheetTitle>Documents</SheetTitle>
-              </SheetHeader>
-              <div className="mt-4 space-y-5">
-                <div className="rounded-2xl border p-3">
-                  <div className="mb-2 text-sm font-semibold">Load Confirmation</div>
-                  <Button variant="outline" onClick={onDownloadLC}>
-                    <FileDown className="h-4 w-4 mr-2" /> Download
-                  </Button>
-                </div>
+          
+<Sheet open={openDocs} onOpenChange={setOpenDocs}>
+  <SheetTrigger asChild>
+    <button className="flex items-center gap-1 rounded-md border border-sky-200 bg-white px-2.5 py-1.5 text-[13px] text-sky-700 hover:bg-sky-50">
+      <FileText className="h-4 w-4" /> Documents
+    </button>
+  </SheetTrigger>
 
-                <div className="rounded-2xl border p-3">
-                  <div className="mb-2 text-sm font-semibold">Bill of Lading</div>
-                  <Button variant="outline" onClick={onDownloadBOL}>
-                    <FileDown className="h-4 w-4 mr-2" /> Download
-                  </Button>
-                </div>
+  <SheetContent side="right" className="w-[420px] sm:w-[520px]">
+    <SheetHeader>
+      <SheetTitle>Documents</SheetTitle>
+    </SheetHeader>
 
-                <div className="rounded-2xl border p-3">
-  <div className="mb-2 text-sm font-semibold">Invoice</div>
+    <div className="mt-4 space-y-5">
+      {/* Load Confirmation */}
+      <div className="rounded-2xl border p-3">
+        <div className="mb-2 text-sm font-semibold">Load Confirmation</div>
+        <Button variant="outline" onClick={onDownloadLC}>
+          <FileDown className="h-4 w-4 mr-2" /> Download
+        </Button>
+      </div>
+
+      {/* Bill of Lading */}
+      <div className="rounded-2xl border p-3">
+        <div className="mb-2 text-sm font-semibold">Bill of Lading</div>
+        <Button variant="outline" onClick={onDownloadBOL}>
+          <FileDown className="h-4 w-4 mr-2" /> Download
+        </Button>
+      </div>
+
+      {/* Invoice */}
+      <div className="rounded-2xl border p-3">
+        <div className="mb-2 text-sm font-semibold">Invoice</div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onInvoice}>
+            <FileText className="h-4 w-4 mr-2" /> View
+          </Button>
+        </div>
+      </div>
+
+      {/* POD */}
+      <div className="rounded-2xl border p-3">
+        <div className="mb-2 text-sm font-semibold">Proof of Delivery</div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onOpenPodManager}>
+            Upload
+          </Button>
+          <Button variant="outline" onClick={onDownloadAllPod}>
+            <FileDown className="h-4 w-4 mr-2" /> Download
+          </Button>
+        </div>
+      </div>
+{/* ✅ Carrier Invoice (same behavior as POD) */}
+<div className="rounded-2xl border p-3">
+  <div className="mb-2 text-sm font-semibold">
+    Carrier Invoice
+  </div>
 
   <div className="flex gap-2">
-    <Button variant="outline" onClick={onInvoice}>
-      <FileText className="h-4 w-4 mr-2" /> View
+    <Button
+      variant="outline"
+      onClick={async () => {
+        await refreshCarrierInvoices();
+        onOpenCarrierInvoiceManager(); // ✅ open manager sheet
+      }}
+      disabled={carrierInvoiceLoading}
+    >
+      Upload
+    </Button>
+
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={refreshCarrierInvoices}
+      disabled={carrierInvoiceLoading}
+    >
+      {carrierInvoiceLoading ? "Refreshing..." : "Refresh"}
     </Button>
   </div>
 
-  {!canSendInvoice && (
-    <div className="mt-2 text-[11px] text-gray-500">
-      You can send invoice only when status is <b>Delivered</b>.
-    </div>
-  )}
+  <div className="mt-2 text-xs text-gray-500">
+    Files: {carrierInvoiceCount}
+  </div>
 </div>
+</div>
+  </SheetContent>
+</Sheet>
 
-
-                <div className="rounded-2xl border p-3">
-                  <div className="mb-2 text-sm font-semibold">Proof of Delivery</div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" onClick={onOpenPodManager}>
-                      Upload
-                    </Button>
-                    <Button variant="outline" onClick={onDownloadAllPod}>
-                      <FileDown className="h-4 w-4 mr-2" /> Download
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </SheetContent>
-          </Sheet>
 
           {autoSaveActive && (
             <div className="flex items-center gap-1 rounded-md bg-sky-50 px-2 py-1 text-[11px] font-medium text-sky-700">
@@ -634,6 +747,15 @@ function CreateLoad() {
   const navigate = useNavigate();
  const [searchMode, setSearchMode] = useState(false);
   const [searchResults, setSearchResults] = useState<FakeLoad[]>([]);
+
+  // Pagination state for loads navigation
+  const [allLoads, setAllLoads] = useState<FakeLoad[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalLoads, setTotalLoads] = useState(0);
+  const [isLoadingLoads, setIsLoadingLoads] = useState(false);
+  const PAGE_SIZE = 10;
+
   // POPUP MODE
   const [searchParams] = useSearchParams();
   const isPopupMode = searchParams.get("popup") === "true";
@@ -874,23 +996,15 @@ useEffect(() => {
   ---------------------------------- */
  const fetchLoad = useCallback(
   async (theId: string | number) => {
-    console.log("🔍 fetchLoad called with ID:", theId);
-    
+   
     try {
       const companyId = localStorage.getItem("companyId");
-      console.log("🏢 companyId from localStorage:", companyId);
-      
-      if (!companyId) {
-        console.warn("⚠️ No companyId found in localStorage");
-      }
 
-      console.log("📡 Making API request to:", `/api/loads/${theId}`);
+      
       
       const res = await api.get(`/api/loads/${theId}`, {
         params: { companyId }
       });
-
-      console.log("✅ API Response received:", res.data);
       
       const data = res.data;
       setLoad(data);
@@ -913,15 +1027,8 @@ useEffect(() => {
         setCarrierRating(data.carrier.rating);
       }
       
-      console.log("✅ Form populated successfully");
       
     } catch (err: any) {
-      console.error("❌ Failed to fetch load:", err);
-      console.error("❌ Error details:", {
-        message: err.message,
-        response: err.response?.data,
-        status: err.response?.status
-      });
       
       toast({
         title: "Error loading data",
@@ -935,10 +1042,9 @@ useEffect(() => {
 // ✅ Add this useEffect to fetch load data when id changes
 useEffect(() => {
   if (id) {
-    console.log("🔄 ID changed, fetching load:", id);
+  
     fetchLoad(id);
   } else {
-    console.log("📝 No ID, creating new load");
     // Reset form for new load
     setForm({ ...INITIAL_FORM });
     setLoad(null);
@@ -948,22 +1054,55 @@ setCostCharges([]);
     setCarrierRating(0);
   }
 }, [id, fetchLoad]);
+
+  // Fetch paginated loads for navigation
+  const fetchPaginatedLoads = useCallback(async (page: number) => {
+    const companyId = localStorage.getItem("companyId");
+    if (!companyId) return;
+
+    setIsLoadingLoads(true);
+    try {
+      const res = await api.get<{ content: any[]; totalElements: number; totalPages: number }>("/api/loads", {
+        params: {
+          companyId,
+          page: page - 1, // Backend uses 0-based index
+          size: PAGE_SIZE,
+        }
+      });
+
+      // Map to FakeLoad format for navigation
+      const loads: FakeLoad[] = (res.data.content || res.data || []).map((l: any) => ({
+        id: l.id,
+        clientCompany: l.clientCompanyName || "",
+        contact: l.shipperContact || "",
+        carrier: l.carrierCompanyName || "",
+        pickupNumber: l.pickupNumber || "",
+        dropoffNumber: l.dropoffNumber || "",
+        status: fixStatus(l.status),
+      }));
+
+      setAllLoads(loads);
+      setCurrentPage(page);
+      setTotalPages(res.data.totalPages || Math.ceil((res.data.totalElements || loads.length) / PAGE_SIZE));
+      setTotalLoads(res.data.totalElements || loads.length);
+    } catch (err) {
+      console.error("Failed to fetch loads for navigation", err);
+    } finally {
+      setIsLoadingLoads(false);
+    }
+  }, []);
+
+  // Fetch loads on mount
+  useEffect(() => {
+    fetchPaginatedLoads(1);
+  }, [fetchPaginatedLoads]);
+
   useEffect(() => {
     if (!id) {
       api.get("/loads/next-id").then((res) => setNextId(res.data)).catch((err) => console.error("Failed to fetch next load ID", err));
     }
   }, [id]);
 
-
-useEffect(() => {
-  console.log("=".repeat(50));
-  console.log("ROUTE PARAMS DEBUG:");
-  console.log("  id from useParams:", id);
-  console.log("  paramId:", paramId);
-  console.log("  Type:", typeof id);
-  console.log("  Truthy?:", !!id);
-  console.log("=".repeat(50));
-}, [id, paramId]);
 
 const [clientSearchTerm, setClientSearchTerm] = useState("");
 const [isLoadingClients, setIsLoadingClients] = useState(false);
@@ -1252,6 +1391,92 @@ const handleGetInvoice = () => {
     toast({ title: "Error", description: "Failed to open invoice." });
   }
 };
+type DocItem = {
+  name: string;
+  blobName: string;
+  url: string;
+};
+
+const getCarrierInvoiceFiles = async (loadId: number) => {
+  const companyId = localStorage.getItem("companyId") || undefined;
+  const res = await api.get<DocItem[]>(`/pdf/${loadId}/carrier-documents`, {
+    params: { companyId },
+  });
+  return res.data ?? [];
+};
+
+const downloadCarrierInvoice = async (loadId: number, blobName: string) => {
+  const companyId = localStorage.getItem("companyId") || undefined;
+  const res = await api.get(`/pdf/${loadId}/download-carrier-document`, {
+    params: { blob: blobName, companyId },
+    responseType: "blob",
+  });
+  return res.data as Blob;
+};
+
+const uploadCarrierInvoice = async (loadId: number, files: File[]) => {
+  const companyId = localStorage.getItem("companyId") || undefined;
+  const fd = new FormData();
+  files.forEach((f) => fd.append("files", f));
+
+  const res = await api.post(`/pdf/${loadId}/upload-carrier-documents`, fd, {
+    params: { companyId },
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+
+  return res.data;
+};
+// Carrier Invoice manager
+const [showCarrierInvoiceSheet, setShowCarrierInvoiceSheet] = useState(false);
+const [carrierInvoiceFiles, setCarrierInvoiceFiles] = useState<DocItem[]>([]);
+const [carrierInvoiceLoading, setCarrierInvoiceLoading] = useState(false);
+const refreshCarrierInvoices = useCallback(async () => {
+  if (!id) return;
+  try {
+    setCarrierInvoiceLoading(true);
+    const items = await getCarrierInvoiceFiles(Number(id));
+    setCarrierInvoiceFiles(items);
+  } catch (e) {
+    console.error(e);
+    setCarrierInvoiceFiles([]);
+  } finally {
+    setCarrierInvoiceLoading(false);
+  }
+}, [id]);
+
+const openCarrierInvoiceManager = useCallback(async () => {
+  if (!id) return;
+  await refreshCarrierInvoices();
+  setShowCarrierInvoiceSheet(true);
+}, [id, refreshCarrierInvoices]);
+
+const downloadOneCarrierInvoice = useCallback(
+  async (file: DocItem) => {
+    if (!id) return;
+    try {
+      const blob = await downloadCarrierInvoice(Number(id), file.blobName);
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.name || "carrier-invoice";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast({
+        title: "Error",
+        description: "Failed to download Carrier Invoice.",
+        variant: "destructive",
+      });
+    }
+  },
+  [id]
+);
+useEffect(() => {
+  if (id) refreshCarrierInvoices();
+}, [id, refreshCarrierInvoices]);
 
  const openPodManager = async () => {
   if (!id) return;
@@ -1642,7 +1867,6 @@ delete (payload as any).dropoffNumber;
   );
 
   useEffect(() => {
-  console.log("taskAssigneeId changed =>", taskAssigneeId);
 }, [taskAssigneeId]);
   const handleChargesOpenChange = useCallback(
     (open: boolean) => {
@@ -1718,7 +1942,7 @@ const pendingStatusRef = useRef<StatusValue | null>(null);
 
   const runInlineSearch = useCallback(() => {
     const { loadId, company, contact, carrier, pickupNumber, dropoffNumber, status } = searchDraft;
-    const results = FAKE_LOADS.filter((load) => {
+    const results = allLoads.filter((load) => {
       if (loadId) return String(load.id) === loadId;
       if (company && !load.clientCompany.toLowerCase().includes(company)) return false;
       if (contact && !load.contact.toLowerCase().includes(contact)) return false;
@@ -1731,7 +1955,7 @@ const pendingStatusRef = useRef<StatusValue | null>(null);
     setSearchResults(results);
     setSearchSubmitted(true);
     return results;
-  }, [searchDraft]);
+  }, [searchDraft, allLoads]);
 
   const handleSearchClick = async () => {
     if (!searchMode) {
@@ -1824,26 +2048,59 @@ const handleFormBlur = useCallback(() => {
     const currentId = id ? Number(id) : null;
     if (!currentId) return;
     // choose the pool: if search mode active and has results, limit to those,
-    // otherwise all FAKE_LOADS
-    const pool = searchMode && searchResults.length ? searchResults : FAKE_LOADS;
+    // otherwise use allLoads from pagination
+    const pool = searchMode && searchResults.length ? searchResults : allLoads;
     const sameStatusIds = idsByStatus(pool, status);
     const idx = sameStatusIds.indexOf(currentId);
-    if (idx <= 0) return;
-    void flushAutoSave().then((ok) => {
-      if (ok) navigate(`/loads/${sameStatusIds[idx - 1]}`);
-    });
+
+    if (idx > 0) {
+      // Navigate to previous load in current page
+      void flushAutoSave().then((ok) => {
+        if (ok) navigate(`/loads/${sameStatusIds[idx - 1]}`);
+      });
+    } else if (currentPage > 1) {
+      // Load previous page and navigate to last item
+      void flushAutoSave().then(async (ok) => {
+        if (ok) {
+          await fetchPaginatedLoads(currentPage - 1);
+        }
+      });
+    }
   };
 
   const goNext = () => {
     const currentId = id ? Number(id) : null;
     if (!currentId) return;
-    const pool = searchMode && searchResults.length ? searchResults : FAKE_LOADS;
+    const pool = searchMode && searchResults.length ? searchResults : allLoads;
     const sameStatusIds = idsByStatus(pool, status);
     const idx = sameStatusIds.indexOf(currentId);
-    if (idx < 0 || idx >= sameStatusIds.length - 1) return;
-    void flushAutoSave().then((ok) => {
-      if (ok) navigate(`/loads/${sameStatusIds[idx + 1]}`);
-    });
+
+    if (idx >= 0 && idx < sameStatusIds.length - 1) {
+      // Navigate to next load in current page
+      void flushAutoSave().then((ok) => {
+        if (ok) navigate(`/loads/${sameStatusIds[idx + 1]}`);
+      });
+    } else if (currentPage < totalPages) {
+      // Load next page
+      void flushAutoSave().then(async (ok) => {
+        if (ok) {
+          await fetchPaginatedLoads(currentPage + 1);
+        }
+      });
+    }
+  };
+
+  // Pagination navigation functions
+  const goToPreviousPage = () => {
+    if (currentPage > 1) {
+      fetchPaginatedLoads(currentPage - 1);
+    }
+  };
+
+  const goToNextPage = () => {
+    if (currentPage < totalPages) {
+      fetchPaginatedLoads(currentPage + 1);
+    }
   };
 const [carrierSearchTerm, setCarrierSearchTerm] = useState("");
 const [isLoadingCarriers, setIsLoadingCarriers] = useState(false);
@@ -1992,22 +2249,18 @@ const fetchConsignees = async (q?: string) => {
   }
 };
 useEffect(() => {
-  console.log("EQUIPMENT useEffect mounted ✅");
+
 
   const companyId = localStorage.getItem("companyId");
   const token = localStorage.getItem("accessToken");
 
-  console.log("companyId:", companyId);
-  console.log("has token:", !!token);
 
   if (!companyId) return console.warn("No companyId -> not calling equipments");
   if (!token) return console.warn("No token -> not calling equipments");
 
   (async () => {
     try {
-      console.log("Calling GET /api/equipments ...");
       const res = await api.get("/api/equipments", { params: { companyId } });
-      console.log("equipments response:", res.data);
       setEquipments(res.data ?? []);
     } catch (e: any) {
       console.error("equipments failed:", e?.response?.status, e?.response?.data);
@@ -2171,8 +2424,26 @@ const deleteTask = async (taskId: string) => {
   isPopupMode={isPopupMode}
   isCreateMode={isCreateMode}
   onSendInvoice={sendInvoice}
-canSendInvoice={!searchMode && fixStatus(status) === "DELIVERED" && !!id}
-  // 🟢 THIS LINE
+  canSendInvoice={!searchMode && fixStatus(status) === "DELIVERED" && !!id}
+  // Pagination props
+  currentPage={currentPage}
+  totalPages={totalPages}
+  totalLoads={totalLoads}
+  isLoadingLoads={isLoadingLoads}
+  onPreviousPage={goToPreviousPage}
+  onNextPage={goToNextPage}
+  onOpenCarrierInvoiceManager={openCarrierInvoiceManager}
+  carrierInvoiceCount={carrierInvoiceFiles.length}
+  carrierInvoiceFiles={carrierInvoiceFiles}
+  carrierInvoiceLoading={carrierInvoiceLoading}
+  refreshCarrierInvoices={refreshCarrierInvoices}
+  uploadCarrierInvoiceFiles={async (files) => {
+    if (!id) return;
+    await uploadCarrierInvoice(Number(id), files);
+  }}
+  downloadOneCarrierInvoice={async (file) => {
+    await downloadOneCarrierInvoice(file);
+  }}
 />
 
 <AlertDialog open={showDeliveredModal} onOpenChange={setShowDeliveredModal}>
@@ -3729,6 +4000,112 @@ carrierContactPerson: carrier?.contacts?.[0]?.fullName ?? "",
           </div>
         </SheetContent>
       </Sheet>
+{/* ✅ Carrier Invoice Manager (POD-style) */}
+<Sheet open={showCarrierInvoiceSheet} onOpenChange={setShowCarrierInvoiceSheet}>
+  <SheetContent side="right" className="w-[520px] sm:w-[600px]">
+    <SheetHeader>
+      <SheetTitle>Carrier Invoice</SheetTitle>
+      <SheetDescription className="sr-only">
+        Upload and download carrier invoice files.
+      </SheetDescription>
+    </SheetHeader>
+
+    <div className="mt-4 space-y-4">
+      {/* Upload */}
+      <div className="rounded-2xl border p-3">
+        <div className="text-sm font-semibold mb-2">Upload Files</div>
+
+        <FileUpload
+          name="files"
+          multiple
+          accept="application/pdf,image/*"
+          maxFileSize={20_000_000}
+          customUpload
+          auto
+          uploadHandler={async (event: any) => {
+            const files: File[] = event.files || [];
+            if (!files.length || !id) return;
+
+            try {
+              await uploadCarrierInvoice(Number(id), files);
+              toast({ title: "Uploaded", description: "Carrier invoice files uploaded." });
+              await refreshCarrierInvoices();
+            } catch {
+              toast({
+                title: "Error",
+                description: "Failed to upload Carrier Invoice files.",
+                variant: "destructive",
+              });
+            }
+          }}
+          chooseLabel="Upload Carrier Invoice"
+          className="w-full"
+        />
+      </div>
+
+      {/* List */}
+      <div className="rounded-2xl border p-3">
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-semibold">Files ({carrierInvoiceFiles.length})</div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={refreshCarrierInvoices}
+            disabled={carrierInvoiceLoading}
+          >
+            {carrierInvoiceLoading ? "Refreshing..." : "Refresh"}
+          </Button>
+        </div>
+
+        <div className="mt-2 max-h-[300px] overflow-y-auto space-y-2">
+          {carrierInvoiceFiles.length ? (
+            carrierInvoiceFiles.map((f) => (
+              <div
+                key={f.blobName}
+                className="flex items-center justify-between rounded-md border px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium">{f.name}</div>
+                  <div className="truncate text-[11px] text-gray-500">{f.blobName}</div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!!f.url && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => window.open(f.url, "_blank", "noopener,noreferrer")}
+                    >
+                      View
+                    </Button>
+                  )}
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadOneCarrierInvoice(f)}
+                  >
+                    <FileDown className="h-4 w-4 mr-2" />
+                    Download
+                  </Button>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="text-xs text-gray-500">No Carrier Invoice files yet.</div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <Button variant="outline" onClick={() => setShowCarrierInvoiceSheet(false)}>
+          Close
+        </Button>
+      </div>
+    </div>
+  </SheetContent>
+</Sheet>
 
 {/* TASKS SHEET: shows existing tasks + add new */}
 <Sheet
@@ -4007,7 +4384,7 @@ className="w-full rounded-md border px-3 py-2"
 </Sheet>
 
 
-      {/* SEARCH SHEET: multi-field filtering using FAKE_LOADS */}
+      {/* SEARCH SHEET: multi-field filtering using allLoads */}
       
     </div>
   );

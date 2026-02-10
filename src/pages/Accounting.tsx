@@ -47,9 +47,7 @@ type AccountingRow = {
   equipment: string;
 
   carrierName: string;
-
-  totalPrice: number;
-  additionalChargesTotalPrice: number;
+  clientName: string;
 
   deliveryCompanyName: string;
   deliveryAddress: string;
@@ -57,16 +55,19 @@ type AccountingRow = {
   deliveryProvince: string;
   deliveryCountry: string;
 
+  deliveryDate?: string | null;
+
+  totalPrice: number;
+  additionalChargesTotalPrice: number;
+
   totalCost: number;
   additionalChargesTotalCost: number;
 
-  deliveryDate?: string | null;
-
-  arStatus: "SUBMITTED" | "OVERDUE" | "PAID";
+  arStatus: "SUBMITTED" | "OVERDUE" | "PAID" | string;
   arDueDate?: string | null;
   arDaysOutstanding?: number | null;
 
-  apStatus: "SUBMITTED" | "OVERDUE" | "PAID";
+  apStatus: "SUBMITTED" | "OVERDUE" | "PAID" | string;
   apDueDate?: string | null;
   apDaysOutstanding?: number | null;
 };
@@ -528,9 +529,8 @@ const BUCKET_SOLID_RGB: Record<BucketLabel, [number, number, number]> = {
   "90+": [252, 165, 165],
 };
 
-function apTotal(r: AccountingRow) {
-  return r.costTotal ?? (r.cost ?? 0) + (r.costAdditionalcharges ?? 0);
-}
+const apTotal = (r: AccountingRow) =>
+  (r.totalCost ?? 0) + (r.additionalChargesTotalCost ?? 0);
 
 function daysSinceInvoice(r: AccountingRow) {
   const base = r.pickupDate ?? r.deliveryDate;
@@ -921,60 +921,54 @@ const toggleStatus = useCallback(
     if (startDate) params.startDate = startDate;
     if (endDate) params.endDate = endDate;
 
-    api.get("/api/accounting", { params })
-      .then((res) => {
-        const loads = Array.isArray(res.data) ? res.data : [];
+api.get("/api/accounting", { params })
+  .then((res) => {
+    const data = Array.isArray(res.data) ? res.data : [];
 
-        const mapped: AccountingRow[] = loads.map((l: any) => {
-          const price = Number(l.price ?? 0);
-          const cost = Number(l.cost ?? 0);
+    const mapped: AccountingRow[] = data.map((r: any) => ({
+      loadId: r.loadId,
 
-          const charges = Array.isArray(l.additionalCharges) ? l.additionalCharges : [];
-          let addPrice = 0;
-          let addCost = 0;
+      pickupCompanyName: String(r.pickupCompanyName ?? ""),
+      pickupAddress: String(r.pickupAddress ?? ""),
+      pickupCity: String(r.pickupCity ?? ""),
+      pickupProvince: String(r.pickupProvince ?? ""),
+      pickupCountry: String(r.pickupCountry ?? ""),
 
-          for (const c of charges) {
-            const amt = Number(c.amount ?? 0);
-            const t = String(c.type ?? "").toLowerCase();
-            if (t.includes("cost")) addCost += amt;
-            else addPrice += amt;
-          }
+      equipment: String(r.equipment ?? ""),
 
-          const total = price + addPrice;
-          const costTotal = cost + addCost;
+      carrierName: String(r.carrierName ?? ""),
+      clientName: String(r.clientName ?? ""),
 
-          return {
-            loadId: Number(l.loadId),
-            invoiceNumber: `LOAD-${l.id}`,
-            purchaseOrder: String(l.pickupNumber ?? ""),
-            clientName: String(l.clientCompanyName ?? l.client?.name ?? ""),
-            carrierName: String(l.carrierCompanyName ?? l.carrier?.name ?? ""),
-            pickupDate: l.pickupDate ?? null,
-            deliveryDate: l.deliveryDate ?? null,
+      deliveryCompanyName: String(r.deliveryCompanyName ?? ""),
+      deliveryAddress: String(r.deliveryAddress ?? ""),
+      deliveryCity: String(r.deliveryCity ?? ""),
+      deliveryProvince: String(r.deliveryProvince ?? ""),
+      deliveryCountry: String(r.deliveryCountry ?? ""),
 
-            price,
-            additionalCharges: addPrice,
-            total,
+      deliveryDate: r.deliveryDate ?? null,
 
-            arStatus: String(l.status ?? "Submitted"),
+      totalPrice: Number(r.totalPrice ?? 0),
+      additionalChargesTotalPrice: Number(r.additionalChargesTotalPrice ?? 0),
 
-            cost,
-            costAdditionalcharges: addCost,
-            costTotal,
+      totalCost: Number(r.totalCost ?? 0),
+      additionalChargesTotalCost: Number(r.additionalChargesTotalCost ?? 0),
 
-            apDue: l.deliveryDate ?? null,
-            apStatus: String(l.status ?? "Submitted"),
+      arStatus: String(r.arStatus ?? "SUBMITTED"),
+      arDueDate: r.arDueDate ?? null,
+      arDaysOutstanding: r.arDaysOutstanding ?? null,
 
-            netProfit: total - costTotal,
-          };
-        });
+      apStatus: String(r.apStatus ?? "SUBMITTED"),
+      apDueDate: r.apDueDate ?? null,
+      apDaysOutstanding: r.apDaysOutstanding ?? null,
+    }));
 
-        setRows(mapped);
-      })
-      .catch((err) => {
-        console.error("GET /api/loads failed", err);
-        setRows([]);
-      });
+    setRows(mapped);
+  })
+  .catch((err) => {
+    console.error("GET /api/accounting failed", err);
+    setRows([]);
+  });
+
   }, [startDate, endDate]);
 
   const applyDateWindow = useCallback(
@@ -1127,7 +1121,7 @@ const toggleStatus = useCallback(
   // Open modal / inspect load
   const handleInspectLoad = useCallback(
     (row: AccountingRow, evt?: React.MouseEvent) => {
-      const id = row.id;
+     const id = row.loadId;
 
       const recordFocus = () => {
         if (evt?.currentTarget instanceof HTMLElement) {
@@ -1155,76 +1149,109 @@ const toggleStatus = useCallback(
     },
     []
   );
+const arTotal = (r: AccountingRow) =>
+  (r.totalPrice ?? 0) + (r.additionalChargesTotalPrice ?? 0);
 
+const apTotal = (r: AccountingRow) =>
+  (r.totalCost ?? 0) + (r.additionalChargesTotalCost ?? 0);
+
+const pickupLabel = (r: AccountingRow) => {
+  const company = (r.pickupCompanyName ?? "").trim();
+  const city = (r.pickupCity ?? "").trim();
+  const prov = (r.pickupProvince ?? "").trim();
+
+  if (company && (city || prov)) return `${company} — ${city}${prov ? `, ${prov}` : ""}`;
+  if (company) return company;
+  if (city || prov) return `${city}${prov ? `, ${prov}` : ""}`;
+  return "-";
+};
+
+const deliveryLabel = (r: AccountingRow) => {
+  const company = (r.deliveryCompanyName ?? "").trim();
+  const city = (r.deliveryCity ?? "").trim();
+  const prov = (r.deliveryProvince ?? "").trim();
+
+  if (company && (city || prov)) return `${company} — ${city}${prov ? `, ${prov}` : ""}`;
+  if (company) return company;
+  if (city || prov) return `${city}${prov ? `, ${prov}` : ""}`;
+  return "-";
+};
   const asRow = (arg: any): AccountingRow => arg?.row?.original ?? arg;
 
-  const columnsAR: SimpleCol[] = [
-    { accessorKey: "invoiceNumber", header: "Load" },
-    { accessorKey: "clientName", header: "Client" },
-    {
-      accessorKey: "pickupDate",
-      header: "Pickup",
-      cell: (arg: any) => fmtDate(asRow(arg).pickupDate),
-    },
-    {
-      accessorKey: "total",
-      header: "Total",
-      cell: (arg: any) => CAD.format(asRow(arg).total ?? 0),
-    },
-   {
-  accessorKey: "arStatus",
-  header: "Status",
-  cell: (arg: any) => {
-    const r = asRow(arg);
-    return (
-      <StatusPill
-        ledger="AR"
-        status={r.arStatus || "Submitted"}
-        onToggleStatus={() => toggleStatus(r)}
-        onInspect={(e) => {
-  e?.preventDefault();
-  e?.stopPropagation();
-  window.open(`/loads/update/${r.id}`, "_blank", "noopener,noreferrer");
-}}
-      />
-    );
+ const columnsAR: SimpleCol[] = [
+  {
+    accessorKey: "loadId",
+    header: "Load",
+    cell: (arg: any) => `#${asRow(arg).loadId ?? "-"}`,
   },
-},
-  ];
+  { accessorKey: "clientName", header: "Client" },
+  {
+    accessorKey: "pickupCompanyName",
+    header: "Pickup",
+    cell: (arg: any) => pickupLabel(asRow(arg)),
+  },
+  {
+    accessorKey: "totalPrice",
+    header: "Total",
+    cell: (arg: any) => CAD.format(arTotal(asRow(arg))),
+  },
+  {
+    accessorKey: "arStatus",
+    header: "Status",
+    cell: (arg: any) => {
+      const r = asRow(arg);
+      return (
+        <StatusPill
+          ledger="AR"
+          status={r.arStatus || "SUBMITTED"}
+          onToggleStatus={() => toggleStatus(r)}
+          onInspect={(e) => {
+            e?.preventDefault();
+            e?.stopPropagation();
+            window.open(`/loads/update/${r.loadId}`, "_blank", "noopener,noreferrer");
+          }}
+        />
+      );
+    },
+  },
+];
 
-  const columnsAP: SimpleCol[] = [
-    { accessorKey: "invoiceNumber", header: "Load" },
-    { accessorKey: "carrierName", header: "Carrier" },
-    {
-      accessorKey: "apDue",
-      header: "Delivery",
-      cell: (arg: any) => fmtDate(asRow(arg).apDue),
+const columnsAP: SimpleCol[] = [
+  {
+    accessorKey: "loadId",
+    header: "Load",
+    cell: (arg: any) => `#${asRow(arg).loadId ?? "-"}`,
+  },
+  { accessorKey: "carrierName", header: "Carrier" },
+  {
+    accessorKey: "deliveryCompanyName",
+    header: "Delivery",
+    cell: (arg: any) => deliveryLabel(asRow(arg)),
+  },
+  {
+    accessorKey: "totalCost",
+    header: "Cost",
+    cell: (arg: any) => CAD.format(apTotal(asRow(arg))),
+  },
+  {
+    accessorKey: "apStatus",
+    header: "Status",
+    cell: (arg: any) => {
+      const r = asRow(arg);
+      return (
+        <StatusPill
+          ledger="AP"
+          status={r.apStatus || "SUBMITTED"}
+          onInspect={(e) => {
+            e?.preventDefault();
+            e?.stopPropagation();
+            window.open(`/loads/update/${r.loadId}`, "_blank", "noopener,noreferrer");
+          }}
+        />
+      );
     },
-    {
-      accessorKey: "costTotal",
-      header: "Cost",
-      cell: (arg: any) => CAD.format(asRow(arg).costTotal ?? 0),
-    },
-    {
-      accessorKey: "apStatus",
-      header: "Status",
-      cell: (arg: any) => {
-        const r = asRow(arg);
-        return (
-          <StatusPill
-            ledger="AP"
-            status={r.apStatus || "Submitted"}
-            onInspect={(e) => {
-  e?.preventDefault();
-  e?.stopPropagation();
-  window.open(`/loads/update/${r.id}`, "_blank", "noopener,noreferrer");
-}}
-          />
-        );
-      },
-    },
-  ];
-
+  },
+];
   const companies = useMemo(
     () => Array.from(new Set(kpiRows.map((r) => r.clientName).filter(Boolean))) as string[],
     [kpiRows]

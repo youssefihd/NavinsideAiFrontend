@@ -36,7 +36,7 @@ type SimpleCol = {
 };
 
 type AccountingRow = {
-  id: number;
+  loadId: number;
 
   invoiceNumber: string; // display only
   purchaseOrder: string; // pickupNumber
@@ -939,7 +939,7 @@ const toggleStatus = useCallback(
           const costTotal = cost + addCost;
 
           return {
-            id: Number(l.id),
+            id: Number(loadId.id),
             invoiceNumber: `LOAD-${l.id}`,
             purchaseOrder: String(l.pickupNumber ?? ""),
             clientName: String(l.clientCompanyName ?? l.client?.name ?? ""),
@@ -1296,6 +1296,7 @@ const toggleStatus = useCallback(
             <span className="text-xs text-slate-600">
               Default terms: <span className="font-semibold">{defaultTerms}d</span>
             </span>
+            <Button variant="outline" size="sm" onClick={() => setTermsOpen(true)}>Terms</Button>
 
             <Button variant="outline" onClick={exportCsv}>Export CSV</Button>
           </div>

@@ -5,7 +5,7 @@ import { toast } from "@/components/ui/use-toast";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Eye, Copy, Plus, Search, MapPin } from "lucide-react";
+import { Eye, Copy, Plus, Search, MapPin, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
 /* -----------------------------
@@ -503,12 +503,19 @@ const fetchHoverDetails = async (loadId: number) => {
 /* -----------------------------
    Main Component
 ------------------------------ */
+const PAGE_SIZE = 10;
+
 export default function Loads() {
   const navigate = useNavigate();
   const { t } = useTranslation();
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [search, setSearch] = useState("");
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalElements, setTotalElements] = useState(0);
 
   const labels = useMemo(
     () =>
@@ -525,7 +532,7 @@ export default function Loads() {
   );
 
   const { data: loads = [], isLoading, refetch, error } = useQuery({
-    queryKey: ["loads", statusFilter],
+    queryKey: ["loads", statusFilter, currentPage],
     queryFn: async () => {
       try {
         const companyId = localStorage.getItem("companyId") || undefined;
@@ -535,7 +542,13 @@ export default function Loads() {
             ? `/api/loads/status/${encodeURIComponent(statusFilter)}`
             : "/api/loads";
 
-        const res = await api.get(url, { params: { companyId } });
+        const res = await api.get(url, {
+          params: {
+            companyId,
+            page: currentPage - 1, // Backend uses 0-based index
+            size: PAGE_SIZE,
+          }
+        });
 
         let data = res.data;
 
@@ -543,17 +556,42 @@ export default function Loads() {
           try {
             data = JSON.parse(data);
           } catch {
-            return MOCK_LOADS;
+            return [];
           }
         }
 
-        if (!Array.isArray(data)) return MOCK_LOADS;
-        return data as LoadSummary[];
+        // Handle paginated response format
+        if (data && typeof data === "object" && "content" in data) {
+          setTotalPages(data.totalPages || 1);
+          setTotalElements(data.totalElements || 0);
+          return (data.content || []) as LoadSummary[];
+        }
+
+        // Handle array response (fallback)
+        // If backend ever returns array, still show only first PAGE_SIZE
+if (Array.isArray(data)) {
+  setTotalElements(data.length);
+  setTotalPages(Math.ceil(data.length / PAGE_SIZE) || 1);
+
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const end = start + PAGE_SIZE;
+
+  return data.slice(start, end) as LoadSummary[];
+}
+
+
+
+        return [];
       } catch {
-        return MOCK_LOADS;
+        return [];
       }
     },
   });
+
+  // Reset to page 1 when filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter]);
 
   useEffect(() => {
     if (error) {
@@ -567,8 +605,9 @@ export default function Loads() {
 
   useEffect(() => {
     refetch();
-  }, [statusFilter, refetch]);
+  }, [statusFilter, currentPage, refetch]);
 
+  // Client-side filtering on current page results (for search within page)
   const filteredLoads = useMemo(() => {
     const base = Array.isArray(loads) ? loads : [];
     const q = search.trim().toLowerCase();
@@ -589,7 +628,20 @@ export default function Loads() {
     });
   }, [loads, search]);
 
-  const totalCount = filteredLoads.length;
+  const displayCount = filteredLoads.length;
+
+  // Pagination handlers
+  const goToPreviousPage = () => {
+    if (currentPage > 1) {
+      setCurrentPage(currentPage - 1);
+    }
+  };
+
+  const goToNextPage = () => {
+    if (currentPage < totalPages) {
+      setCurrentPage(currentPage + 1);
+    }
+  };
 
   const handleAddLoad = () => navigate("/loads/create");
 
@@ -609,7 +661,7 @@ export default function Loads() {
           <h2 className="text-2xl font-semibold tracking-tight">{t("loads")}</h2>
           <div className="mt-1 flex items-center gap-2 text-sm text-gray-500">
             <span>{t("loads_list") || "Loads list"}:</span>
-            <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-700">{totalCount}</span>
+            <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-700">{totalElements}</span>
           </div>
         </div>
 
@@ -637,12 +689,17 @@ export default function Loads() {
       <section className="relative rounded-2xl border border-sky-100/60 bg-gradient-to-br from-white via-sky-50/40 to-violet-50/40 p-4 md:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         <div className="mb-3 flex items-center justify-between gap-4">
           <h3 className="text-sm font-semibold text-slate-800">{t("loads_list") || "Loads list"}</h3>
-          <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-700">{totalCount}</span>
+          <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-700">{displayCount} of {totalElements}</span>
         </div>
 
-        {totalCount === 0 ? (
+        {displayCount === 0 && !isLoading ? (
           <div className="rounded-xl border border-dashed border-slate-200 bg-white/80 p-6 text-sm text-slate-500">
-            {isLoading ? "Loading…" : "No loads to display."}
+            No loads to display.
+          </div>
+        ) : isLoading ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-white/80 p-6 text-sm text-slate-500 flex items-center justify-center gap-2">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading...
           </div>
         ) : (
           <GridTable
@@ -650,6 +707,42 @@ export default function Loads() {
             onView={(r) => navigate(`/loads/update/${r.id}`)}
             onDuplicate={handleDuplicate}
           />
+        )}
+
+        {/* Pagination controls */}
+        {totalPages > 1 && (
+
+          <div className="mt-4 flex items-center justify-between border-t border-slate-200/60 pt-4">
+            <div className="text-xs text-gray-500">
+              Page <span className="font-semibold text-gray-800">{currentPage}</span> of{" "}
+              <span className="font-semibold text-gray-800">{totalPages}</span>
+              {totalElements > 0 && (
+                <span className="ml-2">({totalElements} total loads)</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={goToPreviousPage}
+                disabled={currentPage <= 1 || isLoading}
+                className="h-8 px-3 gap-1"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={goToNextPage}
+                disabled={currentPage >= totalPages || isLoading}
+                className="h-8 px-3 gap-1"
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
         )}
       </section>
     </div>
