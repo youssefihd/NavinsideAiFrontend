@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState,useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "@/lib/axios";
 import { toast } from "@/components/ui/use-toast";
@@ -30,6 +30,35 @@ const [form, setForm] = useState({
     employeesRange: "1-5",
   revenueRange: "$250K - $1M",         
 });
+useEffect(() => {
+  const saved = localStorage.getItem("signupCompanyInfo");
+  if (!saved) return;
+
+  try {
+    const data = JSON.parse(saved);
+
+    setForm((prev) => ({
+      ...prev,
+      companyName: data.companyName ?? "",
+      companyAddress: data.companyAddress ?? "",
+      companyCity: data.companyCity ?? "",
+      companyRegion: data.companyRegion ?? "",
+      companyZip: data.companyZip ?? "",
+      companyCountry: data.companyCountry ?? "Canada",
+      companyPREmail: data.accountingEmail ?? "",
+      companyDispatchEmail: data.dispatchEmail ?? "",
+      companyPhone: data.companyPhone ?? "",
+      companyWebsite: data.companyWebsite ?? "",
+      companyType: data.companyType ?? "3PL",
+      companyPayableTerms: data.payableTerms?.toString?.() ?? "",
+      companyReceivableTerms: data.receivableTerms?.toString?.() ?? "",
+      employeesRange: data.employeesRange ?? "1-5",
+      revenueRange: data.revenueRange ?? "$250K - $1M",
+      companyLogoBase64: data.companyLogoBase64 ?? "",
+      companyLogo: null, // can't restore File object
+    }));
+  } catch {}
+}, []);
 
   // Provincial/state options keyed by country
   const regionOptions: { [key: string]: string[] } = {
@@ -205,15 +234,22 @@ const [form, setForm] = useState({
                     htmlFor="companyLogo"
                     className="h-40 w-40 rounded-full flex items-center justify-center cursor-pointer overflow-hidden bg-gray-200 dark:bg-gray-700"
                     >
-                    {form.companyLogo ? (
-                      <img
-                      src={URL.createObjectURL(form.companyLogo)}
-                      alt="Logo preview"
-                      className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <span className="text-gray-500">Logo</span>
-                    )}
+                   {form.companyLogo ? (
+  <img
+    src={URL.createObjectURL(form.companyLogo)}
+    alt="Logo preview"
+    className="h-full w-full object-cover"
+  />
+) : form.companyLogoBase64 ? (
+  <img
+    src={form.companyLogoBase64}
+    alt="Logo preview"
+    className="h-full w-full object-cover"
+  />
+) : (
+  <span className="text-gray-500">Logo</span>
+)}
+
                     </label>
                   <input
                     id="companyLogo"
@@ -339,7 +375,6 @@ const [form, setForm] = useState({
                     <Input
                       id="companyWebsite"
                       name="companyWebsite"
-                      type="url"
                       placeholder="e.g., https://acme.com"
                       maxLength={120}
                       value={form.companyWebsite}

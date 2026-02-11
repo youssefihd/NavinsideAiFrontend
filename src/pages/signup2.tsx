@@ -222,6 +222,15 @@ export default function Signup2() {
 
     navigate("/"); // or wherever your app lands after login
   } catch (err: any) {
+    if (err?.response?.status === 409) {
+  toast({
+    title: "Company already exists",
+    description: err.response.data?.message || "This company name is already registered.",
+    variant: "destructive",
+  });
+  return;
+}
+
     toast({
       title: "Signup failed",
       description:
@@ -468,12 +477,14 @@ export default function Signup2() {
   </Button>
 
                 <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50 hover:border-blue-900"
-                >
-                  Back
-                </Button>
+  type="button"
+  variant="outline"
+  className="w-full transition-transform transform hover:scale-105 hover:bg-blue-900 hover:text-white hover:shadow-lg hover:shadow-blue-500/50 hover:border-blue-900"
+  onClick={() => navigate("/signup")}
+>
+  Back
+</Button>
+
                 
               </div>
                 </form>
