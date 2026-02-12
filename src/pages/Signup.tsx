@@ -141,8 +141,63 @@ useEffect(() => {
   };
 
   // Persist company info and advance to step 2
- const handleNext = async (e: React.FormEvent) => {
+const isBlank = (v: any) => String(v ?? "").trim() === "";
+
+const handleNext = async (e: React.FormEvent) => {
   e.preventDefault();
+
+  // ✅ validate all fields
+  const requiredFields = [
+    "companyName",
+    "companyAddress",
+    "companyCity",
+    "companyCountry",
+    "companyRegion",
+    "companyZip",
+    "companyPREmail",
+    "companyDispatchEmail",
+    "companyPhone",
+    "companyWebsite",
+    "companyType",
+    "companyPayableTerms",
+    "companyReceivableTerms",
+    "employeesRange",
+    "revenueRange",
+  ] as const;
+
+  for (const key of requiredFields) {
+    if (isBlank((form as any)[key])) {
+      toast({
+        title: "Missing information",
+        description: "Please fill in all fields before continuing.",
+        variant: "destructive",
+      });
+      return;
+    }
+  }
+
+  // ✅ logo required (either selected now OR already saved base64)
+  if (!form.companyLogo && !form.companyLogoBase64) {
+    toast({
+      title: "Logo required",
+      description: "Please upload your company logo to continue.",
+      variant: "destructive",
+    });
+    return;
+  }
+
+  // ✅ also ensure terms are valid numbers
+  const payable = Number(form.companyPayableTerms);
+  const receivable = Number(form.companyReceivableTerms);
+  if (Number.isNaN(payable) || Number.isNaN(receivable)) {
+    toast({
+      title: "Invalid terms",
+      description: "Payable/Receivable terms must be valid numbers.",
+      variant: "destructive",
+    });
+    return;
+  }
+
 
   try {
     let logoBase64 = "";
@@ -284,6 +339,7 @@ useEffect(() => {
                     <Label htmlFor="companyCountry">Country</Label>
                     <select
                       id="companyCountry"
+                      required
                       name="companyCountry"
                       value={form.companyCountry}
                       onChange={handleChange}
@@ -305,6 +361,7 @@ useEffect(() => {
                     <select
                       id="companyRegion"
                       name="companyRegion"
+                      required
                       value={form.companyRegion}
                       onChange={handleChange}
                       className="mt-1 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
@@ -350,6 +407,7 @@ useEffect(() => {
                       id="companyDispatchEmail"
                       name="companyDispatchEmail"
                       type="email"
+                      required
                       placeholder="e.g., dispatch@acme.com"
                       maxLength={120}
                       value={form.companyDispatchEmail}
@@ -367,6 +425,7 @@ useEffect(() => {
                       placeholder="e.g., 555-123-4567"
                       maxLength={20}
                       value={form.companyPhone}
+                      required
                       onChange={handleChange}
                     />
                   </div>
@@ -378,6 +437,7 @@ useEffect(() => {
                       placeholder="e.g., https://acme.com"
                       maxLength={120}
                       value={form.companyWebsite}
+                      required
                       onChange={handleChange}
                     />
                   </div>
@@ -389,6 +449,7 @@ useEffect(() => {
                     id="companyType"
                     name="companyType"
                     value={form.companyType}
+                    required
                     onChange={handleChange}
                     className="mt-0 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
                   >
@@ -403,6 +464,7 @@ useEffect(() => {
                     id="companyPayableTerms"
                     name="companyPayableTerms"
                     type="number"
+                    required
                     placeholder="e.g., 30"
                     min={0}
                     max={365}
@@ -418,6 +480,7 @@ useEffect(() => {
                     type="number"
                     placeholder="e.g., 45"
                     min={0}
+                    required
                     max={365}
                     value={form.companyReceivableTerms || ""}
                     onChange={handleChange}
@@ -429,6 +492,7 @@ useEffect(() => {
       id="employeesRange"
       name="employeesRange"
       value={form.employeesRange}
+      required
       onChange={handleChange}
       className="mt-0 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
     >
@@ -448,6 +512,7 @@ useEffect(() => {
       id="revenueRange"
       name="revenueRange"
       value={form.revenueRange}
+      required
       onChange={handleChange}
       className="mt-0 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
     >

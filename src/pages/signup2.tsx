@@ -125,18 +125,26 @@ export default function Signup2() {
     }
   }, [navigate]);
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) => {
-    const { name, value } = e.target;
+const handleChange = (
+  e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+) => {
+  const { name, value } = e.target;
 
-    if (name === "userCountry") {
-      setForm((prev) => ({ ...prev, userCountry: value, userRegion: "" }));
-      return;
-    }
+  if (name === "userCountry") {
+    setForm((prev) => ({ ...prev, userCountry: value, userRegion: "" }));
+    return;
+  }
 
-    setForm((prev) => ({ ...prev, [name]: value }));
-  };
+  // ✅ NO SPACES in username
+  if (name === "username") {
+    const cleaned = value.replace(/\s+/g, ""); // remove all whitespace
+    setForm((prev) => ({ ...prev, username: cleaned }));
+    return;
+  }
+
+  setForm((prev) => ({ ...prev, [name]: value }));
+};
+
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
@@ -153,10 +161,50 @@ export default function Signup2() {
     }
   };
 
-  const handleSignup = async (e: React.FormEvent) => {
+  const isBlank = (v: any) => String(v ?? "").trim() === "";
+
+const handleSignup = async (e: React.FormEvent) => {
   e.preventDefault();
   if (!companyInfo) return;
 
+  const requiredFields = [
+    "fullName",
+    "username",
+    "userEmail",
+    "userPhone",
+    "userDOB",
+    "position",
+    "userAddress",
+    "userCity",
+    "userCountry",
+    "userRegion",
+    "userZip",
+    "password",
+    "confirmPassword",
+  ] as const;
+
+  for (const key of requiredFields) {
+    if (isBlank((form as any)[key])) {
+      toast({
+        title: "Missing information",
+        description: "Please fill in all fields before creating your account.",
+        variant: "destructive",
+      });
+      return;
+    }
+  }
+
+  // ✅ avatar required
+  if (!avatar) {
+    toast({
+      title: "Avatar required",
+      description: "Please upload your avatar to continue.",
+      variant: "destructive",
+    });
+    return;
+  }
+
+  // ✅ password match
   if (form.password !== form.confirmPassword) {
     toast({
       title: "Password mismatch",
@@ -279,6 +327,9 @@ export default function Signup2() {
                     placeholder="e.g., janedoe"
                     value={form.username}
                     onChange={handleChange}
+                     onKeyDown={(e) => e.key === " " && e.preventDefault()}
+pattern="^\S+$"
+title="Username can't contain spaces."
                     required
                   />
                 </div>
@@ -308,6 +359,7 @@ export default function Signup2() {
                   accept="image/*"
                   onChange={handleAvatarChange}
                   className="hidden"
+                  required
                 />
               </div>
             </div>
@@ -342,6 +394,7 @@ export default function Signup2() {
                     <Label htmlFor="userCountry">Country</Label>
                     <select
                       id="userCountry"
+                      required
                       name="userCountry"
                       value={form.userCountry}
                       onChange={handleChange}
@@ -361,6 +414,7 @@ export default function Signup2() {
                     <select
                       id="userRegion"
                       name="userRegion"
+                      required
                       value={form.userRegion}
                       onChange={handleChange}
                       className="mt-1 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
@@ -410,6 +464,7 @@ export default function Signup2() {
                       type="date"
                       value={form.userDOB}
                       onChange={handleChange}
+                      required
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -422,6 +477,7 @@ export default function Signup2() {
                         placeholder="e.g., 555-987-6543"
                         value={form.userPhone}
                         onChange={handleChange}
+                        required
                       />
                     </div>
                     <div>
@@ -431,6 +487,7 @@ export default function Signup2() {
                         name="position"
                         value={form.position}
                         onChange={handleChange}
+                        required
                         className="mt-0 block w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white/70 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2"
                       >
                         <option value="President">President</option>

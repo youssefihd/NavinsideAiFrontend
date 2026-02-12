@@ -32,6 +32,7 @@ interface NavbarProps {
 type CountryCode = "CANADA" | "USA" | "";
 
 interface UserProfile {
+  companyName?: string;
   userId?: string; // backend uses userId
   username: string;
   email: string;
@@ -266,6 +267,7 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
 
       // Send only editable fields (do NOT send roles/companyId/userId)
       const payload: Partial<UserProfile> = {
+         companyName: form.companyName || "",
         firstName: form.firstName || "",
         lastName: form.lastName || "",
         username: form.username || "",
@@ -445,7 +447,6 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                   className="placeholder:text-gray-400"
                 />
               </div>
-
          <div className="space-y-1.5">
   <Label>Date of Birth</Label>
   <Input
@@ -461,7 +462,15 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
     }
   />
 </div>
-
+<div className="space-y-1.5 md:col-span-2">
+  <Label>Company Name</Label>
+  <Input
+    placeholder="Eg: Clenc Logistics"
+    value={form.companyName || ""}
+    onChange={handleChange("companyName")}
+    className="placeholder:text-gray-400"
+  />
+</div>
               <div className="space-y-1.5 md:col-span-2">
                 <Label>Address 1</Label>
                 <Input

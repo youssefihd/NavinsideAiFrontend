@@ -488,9 +488,9 @@ const fetchHoverDetails = async (loadId: number) => {
                 <RowIconButton title="View" onClick={() => onView(l)}>
                   <Eye className="h-4 w-4" />
                 </RowIconButton>
-                <RowIconButton title="Duplicate" onClick={() => onDuplicate(l)}>
+                {/* <RowIconButton title="Duplicate" onClick={() => onDuplicate(l)}>
                   <Copy className="h-4 w-4" />
-                </RowIconButton>
+                </RowIconButton> */}
               </div>
             </Cell>
           </div>

@@ -1183,7 +1183,7 @@ const saveTask = async () => {
                 />
               </div>
 
-              <div className="space-y-2">
+              {/* <div className="space-y-2">
                 <div className="text-xs text-gray-600">Remind</div>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="inline-flex rounded-lg border bg-white p-1">
@@ -1259,7 +1259,7 @@ const saveTask = async () => {
                       : "Pick a date & time."
                     : <>You’ll be reminded in {amount || 0} {mode}.</>}
                 </p>
-              </div>
+              </div> */}
 
               <div className="pt-2">
                 <Button
