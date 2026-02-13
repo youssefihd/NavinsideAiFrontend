@@ -124,6 +124,14 @@ type LoadDTO = {
   deliveryDate?: string; // ISO
   createdAt?: string;    // ISO
   shipperId?: number;
+    shipperCompanyName?: string | null;
+  shipperCity?: string | null;
+  shipperProvince?: string | null;
+consigneeAddress?: string | null;
+  consigneeCompanyName?: string | null;
+  // if you add it later in DTO:
+consigneeCountry?: string | null;
+ consigneeProvince?: string | null;
 };
 type FormSnapshot = {
   company: CompanyForm;
@@ -252,33 +260,38 @@ export default function PartnersClients() {
   const [loads, setLoads] = useState<LoadDTO[]>([]);
 const [loadsLoading, setLoadsLoading] = useState(false);
 const [loadsError, setLoadsError] = useState<string | null>(null);
-const fetchLoads = async (opts?: { shipperId?: number }) => {
+const fetchLoads = async (opts?: { partnerId?: number; type?: "CLIENT" | "CARRIER" | "SHIPPER" | "CONSIGNEE" }) => {
   try {
+    if (!opts?.partnerId || !opts?.type) {
+      setLoads([]);
+      return;
+    }
+
     setLoadsLoading(true);
     setLoadsError(null);
-       
 
-    // If your backend supports filtering, pass shipperId/companyId
-    const res = await api.get<LoadDTO[]>("/api/loads", {
+    const res = await api.get<LoadDTO[]>("/api/loads/by-partner", {
       params: {
         companyId,
-        ...(opts?.shipperId ? { shipperId: opts.shipperId } : {}),
+        partnerId: opts.partnerId,
+        type: opts.type, // must match backend enum EXACTLY
       },
     });
 
     setLoads(res.data ?? []);
   } catch (e: any) {
     setLoads([]);
-    setLoadsError(e?.response?.data?.message ?? e?.message ?? "Failed to load loads");
+    setLoadsError(
+      e?.response?.data?.message ??
+      e?.message ??
+      "Failed to load loads"
+    );
   } finally {
     setLoadsLoading(false);
   }
 };
 
-React.useEffect(() => {
-  fetchLoads(); // get all on first mount
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [companyId]);
+
   // Form
   const [company, setCompany] = useState<CompanyForm>(() => buildDefaultCompany());
   const [contacts, setContacts] = useState<ConsigneeContactDTO[]>(() => [buildContact()]);
@@ -288,6 +301,16 @@ React.useEffect(() => {
   const [consigneeSuggestions, setConsigneeSuggestions] = useState<SuggestionItem[]>([]);
   const [selectedConsignee, setSelectedConsignee] = useState<SuggestionItem | null>(null);
   const [consigneeLoading, setConsigneeLoading] = useState(false);
+  useEffect(() => {
+  const id = Number(selectedConsignee?.id);
+  if (!id || Number.isNaN(id)) {
+    setLoads([]);
+    return;
+  }
+
+  fetchLoads({ partnerId: id, type: "CONSIGNEE" });
+}, [selectedConsignee?.id]);
+
 const userId = localStorage.getItem("userId") || undefined;
 const [username, setUsername] = useState<string | null>(null);
 
@@ -783,7 +806,7 @@ type FeedbackDTO = {
                   </button>
                 </div>
 
-                <Button
+                {/* <Button
                   type="button"
                   size="sm"
                   variant="outline"
@@ -809,7 +832,7 @@ type FeedbackDTO = {
                   >
                     Clear
                   </Button>
-                )}
+                )} */}
 
                 <Button
                   className="gap-2 rounded-lg bg-gradient-to-r from-sky-600 to-violet-600 text-white hover:brightness-110"
@@ -1094,19 +1117,35 @@ type FeedbackDTO = {
       
         <CardContent className="space-y-4">
           {/* Rating display */}
-          <div className="flex flex-col items-center text-center">
-            <div className="mb-2">
-            </div>
-            <div className="text-sm text-gray-600">
-              {company.companyRating ? `${company.companyRating}/5 stars` : "No rating yet"}
-            </div>
-            <div className="text-xs text-gray-500">
-              {visibleFeedback.length
-                ? `Avg from reviews: ${averageFeedbackRating.toFixed(1)}/5`
-                : "No reviews yet"}
-            </div>
-          </div>
-      
+         {/* Rating display */}
+<div className="flex flex-col items-center text-center gap-1">
+  {visibleFeedback.length > 0 ? (
+    <>
+      {/* Average rating as stars */}
+      <StaticStars value={Math.round(averageFeedbackRating)} size={18} />
+
+      <div className="text-sm text-gray-700 font-semibold">
+        {averageFeedbackRating.toFixed(1)} / 5
+      </div>
+
+      <div className="text-xs text-gray-500">
+        {visibleFeedback.length} review{visibleFeedback.length === 1 ? "" : "s"}
+      </div>
+    </>
+  ) : company.companyRating > 0 ? (
+    <>
+      {/* Manual rating as stars */}
+      <StaticStars value={company.companyRating} size={18} />
+      <div className="text-sm text-gray-700 font-semibold">
+        {company.companyRating} / 5
+      </div>
+    </>
+  ) : (
+    // No rating: show nothing or a subtle dash
+    <div className="text-xs text-gray-400">—</div>
+  )}
+</div>
+
           <div className="flex items-center justify-center gap-1">
             {[1, 2, 3, 4, 5].map((star) => (
               <Star
@@ -1393,15 +1432,17 @@ type FeedbackDTO = {
                 <TableBody>
                  {loads.map((l) => {
   const loadLabel = l.loadNumber ?? (l.id ? `NI-${l.id}` : "—");
-  const shipperLabel = l.shipperName ?? "—";
-  const clientLabel = l.clientName ?? "—";
-  const profit = Number(l.profit ?? 0);
 
-  const dateISO = l.deliveryDate ?? l.createdAt ?? new Date().toISOString();
-  const embedId = String(l.id);
+const shipperCompany = l.shipperCompanyName ?? "—";
+const shipperLocation = `${l.shipperCity ?? "—"}, ${l.shipperProvince ?? "—"}`;
 
-  const shipperMeta = splitCompanyLocation(shipperLabel);
-  const clientMeta = splitCompanyLocation(clientLabel);
+const clientCompany = l.consigneeCompanyName ?? "—";
+// Client city is NOT in your payload -> show dash unless backend sends it 
+const clientLocation = `${l.consigneeProvince?? "—"}, ${l.consigneeCountry ?? "—"}`;
+
+const profit = Number(l.profit ?? 0);
+const dateISO = l.deliveryDate ?? l.createdAt ?? new Date().toISOString();
+const embedId = String(l.id);
 
   return (
     <TableRow key={embedId}>
@@ -1412,34 +1453,31 @@ type FeedbackDTO = {
         </div>
       </TableCell>
 
-      <TableCell>
-        {/* same hover UI */}
-        <span
-          onMouseEnter={() => setHoverShipper(embedId)}
-          onMouseLeave={() => setHoverShipper(null)}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
-        >
-          <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-          <motion.span layout className="whitespace-nowrap">
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                key={hoverShipper === embedId ? "company" : "location"}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
-                className="inline-block"
-              >
-                {hoverShipper === embedId
-                  ? shipperMeta.company ?? shipperMeta.location ?? "—"
-                  : shipperMeta.location ?? shipperMeta.company ?? "—"}
-              </motion.span>
-            </AnimatePresence>
-          </motion.span>
-        </span>
-      </TableCell>
-
      <TableCell>
+  <span
+    onMouseEnter={() => setHoverShipper(embedId)}
+    onMouseLeave={() => setHoverShipper(null)}
+    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+  >
+    <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
+    <motion.span layout className="whitespace-nowrap">
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.span
+          key={hoverShipper === embedId ? "location" : "company"}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
+          className="inline-block"
+        >
+          {hoverShipper === embedId ? shipperLocation : shipperCompany}
+        </motion.span>
+      </AnimatePresence>
+    </motion.span>
+  </span>
+</TableCell>
+
+<TableCell>
   <span
     onMouseEnter={() => setHoverConsignee(embedId)}
     onMouseLeave={() => setHoverConsignee(null)}
@@ -1449,21 +1487,20 @@ type FeedbackDTO = {
     <motion.span layout className="whitespace-nowrap">
       <AnimatePresence initial={false} mode="popLayout">
         <motion.span
-          key={hoverConsignee === embedId ? "company" : "location"}
+          key={hoverConsignee === embedId ? "location" : "company"}
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
           className="inline-block"
         >
-          {hoverConsignee === embedId
-            ? clientMeta.company ?? clientMeta.location ?? "—"
-            : clientMeta.location ?? clientMeta.company ?? "—"}
+          {hoverConsignee === embedId ? clientLocation : clientCompany}
         </motion.span>
       </AnimatePresence>
     </motion.span>
   </span>
 </TableCell>
+
 
 
       <TableCell className="text-right font-semibold">{dollars(profit)}</TableCell>

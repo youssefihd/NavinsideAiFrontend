@@ -34,21 +34,42 @@ export interface LoadSummary {
    UI Helpers (palette)
 ------------------------------ */
 function StatusBadge({ status }: { status: string }) {
-  // ✅ leave untouched (as requested)
+  const raw = String(status || "").trim();
+
+  // ✅ Display label (UI)
+  const display =
+    raw === "CANCELED" || raw === "Canceled" || raw === "cancelled" || raw === "canceled"
+      ? "Cancelled"
+      : raw === "INTRANSIT" || raw === "InTransit" || raw === "In Transit"
+      ? "In Transit"
+      : raw === "DELIVERED"
+      ? "Delivered"
+      : raw === "PICKEDUP" || raw === "PickedUp"
+      ? "Picked Up"
+      : raw === "CONFIRMED"
+      ? "Confirmed"
+      : raw === "QUOTING"
+      ? "Quoting"
+      : raw === "LOST"
+      ? "Lost"
+      : raw || "Quoting";
+
+  // ✅ Color map based on UI label
   const map: Record<string, string> = {
     Confirmed: "bg-blue-50 text-blue-700 ring-1 ring-blue-200",
-    PickedUp: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
+    "Picked Up": "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
     "In Transit": "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",
     Delivered: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
     Quoting: "bg-slate-50 text-slate-700 ring-1 ring-slate-200",
     Cancelled: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
-    Canceled: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
     Lost: "bg-gray-100 text-gray-700 ring-1 ring-gray-200",
   };
-  const cls = map[status] ?? "bg-gray-100 text-gray-700 ring-1 ring-gray-200";
+
+  const cls = map[display] ?? "bg-gray-100 text-gray-700 ring-1 ring-gray-200";
+
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>
-      {status}
+      {display}
     </span>
   );
 }
@@ -88,8 +109,19 @@ function RowIconButton({
 /* -----------------------------
    Segmented control (Partners.tsx style)
 ------------------------------ */
-const STATUSES = ["All", "Confirmed", "PickedUp", "Quoting", "In Transit", "Delivered", "Canceled"] as const;
+const STATUSES = [
+  "All",
+  "Confirmed",
+  "PickedUp",
+  "Quoting",
+  "In Transit",
+  "Delivered",
+  "Cancelled",   // ✅ double L
+  "Lost",        // (since you said you want to add Lost too)
+] as const;
+
 type StatusFilter = (typeof STATUSES)[number];
+
 
 function StatusSegmented({
   value,
@@ -101,14 +133,16 @@ function StatusSegmented({
   labels: Record<StatusFilter, string>;
 }) {
   const btnRefs = useRef<Record<StatusFilter, HTMLButtonElement | null>>({
-    All: null,
-    Confirmed: null,
-    PickedUp: null,
-    Quoting: null,
-    "In Transit": null,
-    Delivered: null,
-    Canceled: null,
-  });
+  All: null,
+  Confirmed: null,
+  PickedUp: null,
+  Quoting: null,
+  "In Transit": null,
+  Delivered: null,
+  Cancelled: null,
+  Lost: null,
+});
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [indicator, setIndicator] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
 
@@ -516,20 +550,32 @@ export default function Loads() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
+const toBackendStatus = (s: StatusFilter): string => {
+  if (s === "Cancelled") return "CANCELED";
+  if (s === "In Transit") return "InTransit"; // or "InTransit" depending on your backend
+  if (s === "Lost") return "LOST";
+  if (s === "Delivered") return "DELIVERED";
+  if (s === "PickedUp") return "PickedUp";
+  if (s === "Confirmed") return "Confirmed";
+  if (s === "Quoting") return "Quoting";
+  return "";
+};
 
-  const labels = useMemo(
-    () =>
-      ({
-        All: t("all") || "All",
-        Confirmed: t("Confirmed") || "Confirmed",
-        PickedUp: t("pickedup") || "PickedUp",
-        Quoting: t("quoting") || "Quoting",
-        "In Transit": t("In Transit") || "In Transit",
-        Delivered: t("delivered") || "Delivered",
-        Canceled: t("Canceled") || "Canceled",
-      }) as Record<StatusFilter, string>,
-    [t]
-  );
+const labels = useMemo(
+  () =>
+    ({
+      All: t("all") || "All",
+      Confirmed: t("Confirmed") || "Confirmed",
+      PickedUp: t("pickedup") || "Picked Up",
+      Quoting: t("quoting") || "Quoting",
+      "In Transit": t("In Transit") || "In Transit",
+      Delivered: t("delivered") || "Delivered",
+      Cancelled: t("Cancelled") || "Cancelled",
+      Lost: t("Lost") || "Lost",
+    }) as Record<StatusFilter, string>,
+  [t]
+);
+
 
   const { data: loads = [], isLoading, refetch, error } = useQuery({
     queryKey: ["loads", statusFilter, currentPage],
@@ -539,7 +585,7 @@ export default function Loads() {
 
         const url =
           statusFilter !== "All"
-            ? `/api/loads/status/${encodeURIComponent(statusFilter)}`
+            ? `/api/loads/status/${toBackendStatus(statusFilter)}`
             : "/api/loads";
 
         const res = await api.get(url, {

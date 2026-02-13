@@ -1,7 +1,7 @@
 // FILE: src/pages/Partners-Shippers.tsx
 // Phase 1: Shipper suggest + select -> autofill + create/update (single-contact DTO compatible)
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState,useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import api from "@/lib/axios";
 
@@ -248,6 +248,14 @@ type LoadDTO = {
   deliveryDate?: string; // ISO
   createdAt?: string;    // ISO
   shipperId?: number;
+   shipperCompanyName?: string | null;
+  shipperCity?: string | null;
+  shipperProvince?: string | null;
+clientAddress?: string | null;
+  clientCompanyName?: string | null;
+  // if you add it later in DTO:
+ clientCompanycity?: string | null;
+ clientCompanyprovince?: string | null;
 };
 
 /* -----------------------------
@@ -261,53 +269,42 @@ const [loadsError, setLoadsError] = useState<string | null>(null);
 const [username, setUsername] = useState<string | null>(null);
 
  const companyId = localStorage.getItem("companyId") || undefined;
-const fetchLoads = async (opts?: { shipperId?: number }) => {
+const fetchLoads = async (opts?: { partnerId?: number; type?: "CLIENT" | "CARRIER" | "SHIPPER" | "CONSIGNEE" }) => {
   try {
+    if (!opts?.partnerId || !opts?.type) {
+      setLoads([]);
+      return;
+    }
+
     setLoadsLoading(true);
     setLoadsError(null);
-       
 
-    // If your backend supports filtering, pass shipperId/companyId
-    const res = await api.get<LoadDTO[]>("/api/loads", {
+    const res = await api.get<LoadDTO[]>("/api/loads/by-partner", {
       params: {
         companyId,
-        ...(opts?.shipperId ? { shipperId: opts.shipperId } : {}),
+        partnerId: opts.partnerId,
+        type: opts.type, // must match backend enum EXACTLY
       },
     });
 
     setLoads(res.data ?? []);
   } catch (e: any) {
     setLoads([]);
-    setLoadsError(e?.response?.data?.message ?? e?.message ?? "Failed to load loads");
+    setLoadsError(
+      e?.response?.data?.message ??
+      e?.message ??
+      "Failed to load loads"
+    );
   } finally {
     setLoadsLoading(false);
   }
 };
+
 const userId = localStorage.getItem("userId") || undefined;
 
-const fetchUser = async () => {
-  if (!userId) return null;
 
-  try {
-    const res = await api.get("/api/users/getuser", {
-      params: { id: userId }
-    });
-setUsername(res.data);
-    return res.data; // <-- username (String)
-  } catch (err) {
-    console.error("Error fetching username:", err);
-    return null;
-  }
-};
 
-React.useEffect(() => {
-  fetchLoads(); // get all on first mount
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [companyId]);
-React.useEffect(() => {
-  fetchUser(); // get all on first mount
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [userId]);
+
   const fieldControlClass =
     "h-11 w-full rounded-xl border border-slate-200/70 bg-white/95 px-3 text-sm shadow-sm focus-visible:ring-2 focus-visible:ring-sky-100";
 
@@ -323,6 +320,16 @@ React.useEffect(() => {
   const [shipperSuggestions, setShipperSuggestions] = useState<SuggestionItem[]>([]);
   const [selectedShipper, setSelectedShipper] = useState<SuggestionItem | null>(null);
   const [shipperLoading, setShipperLoading] = useState(false);
+  useEffect(() => {
+  const id = Number(selectedShipper?.id);
+  if (!id || Number.isNaN(id)) {
+    setLoads([]);
+    return;
+  }
+
+  fetchLoads({ partnerId: id, type: "SHIPPER" });
+}, [selectedShipper?.id]);
+
 type FeedbackDTO = {
   id: number;
   username: string;
@@ -706,7 +713,7 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
               <CardTitle className="text-lg font-semibold">Shipper Details</CardTitle>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button
+                {/* <Button
                   type="button"
                   size="sm"
                   variant="outline"
@@ -726,7 +733,7 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
                   <Button type="button" size="sm" variant="ghost" onClick={handleClearSearch} className="text-xs font-semibold text-amber-700 hover:text-amber-900">
                     Clear
                   </Button>
-                )}
+                )} */}
 
                 <Button className="gap-2 rounded-lg bg-gradient-to-r from-sky-600 to-violet-600 text-white hover:brightness-110" onClick={handleSaveShipper}>
                   <Save className="h-4 w-4" />
@@ -887,17 +894,35 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
 
   <CardContent className="space-y-4">
     {/* Rating display */}
-    <div className="flex flex-col items-center text-center">
-      <div className="mb-2">      </div>
-      <div className="text-sm text-gray-600">
-        {company.companyRating ? `${company.companyRating}/5 stars` : "No rating yet"}
+    {/* Rating display */}
+<div className="flex flex-col items-center text-center gap-1">
+  {visibleFeedback.length > 0 ? (
+    <>
+      {/* Average rating as stars */}
+      <StaticStars value={Math.round(averageFeedbackRating)} size={18} />
+
+      <div className="text-sm text-gray-700 font-semibold">
+        {averageFeedbackRating.toFixed(1)} / 5
       </div>
+
       <div className="text-xs text-gray-500">
-        {visibleFeedback.length
-          ? `Avg from reviews: ${averageFeedbackRating.toFixed(1)}/5`
-          : "No reviews yet"}
+        {visibleFeedback.length} review{visibleFeedback.length === 1 ? "" : "s"}
       </div>
-    </div>
+    </>
+  ) : company.companyRating > 0 ? (
+    <>
+      {/* Manual rating as stars */}
+      <StaticStars value={company.companyRating} size={18} />
+      <div className="text-sm text-gray-700 font-semibold">
+        {company.companyRating} / 5
+      </div>
+    </>
+  ) : (
+    // No rating: show nothing or a subtle dash
+    <div className="text-xs text-gray-400">—</div>
+  )}
+</div>
+
 
     <div className="flex items-center justify-center gap-1">
       {[1, 2, 3, 4, 5].map((star) => (
@@ -1130,16 +1155,17 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
                 </TableHeader>
                 <TableBody>
                  {loads.map((l) => {
-  const loadLabel = l.loadNumber ?? (l.id ? `NI-${l.id}` : "—");
-  const shipperLabel = l.shipperName ?? "—";
-  const clientLabel = l.clientName ?? "—";
-  const profit = Number(l.profit ?? 0);
+                  const loadLabel = l.loadNumber ?? (l.id ? `NI-${l.id}` : "—");
+ const shipperCompany = l.shipperCompanyName ?? "—";
+const shipperLocation = `${l.shipperCity ?? "—"}, ${l.shipperProvince ?? "—"}`;
 
-  const dateISO = l.deliveryDate ?? l.createdAt ?? new Date().toISOString();
-  const embedId = String(l.id);
+const clientCompany = l.clientCompanyName ?? "—";
+const clientLocation = `${l.clientAddress ?? "—"}, ${l.clientCompanyprovince ?? "—"}`;
 
-  const shipperMeta = splitCompanyLocation(shipperLabel);
-  const clientMeta = splitCompanyLocation(clientLabel);
+const profit = Number(l.profit ?? 0);
+const dateISO = l.deliveryDate ?? l.createdAt ?? new Date().toISOString();
+const embedId = String(l.id);
+
 
   return (
     <TableRow key={embedId}>
@@ -1150,59 +1176,54 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
         </div>
       </TableCell>
 
-      <TableCell>
-        {/* same hover UI */}
-        <span
-          onMouseEnter={() => setHoverShipper(embedId)}
-          onMouseLeave={() => setHoverShipper(null)}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+     <TableCell>
+  <span
+    onMouseEnter={() => setHoverShipper(embedId)}
+    onMouseLeave={() => setHoverShipper(null)}
+    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+  >
+    <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
+    <motion.span layout className="whitespace-nowrap">
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.span
+          key={hoverShipper === embedId ? "location" : "company"}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
+          className="inline-block"
         >
-          <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-          <motion.span layout className="whitespace-nowrap">
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                key={hoverShipper === embedId ? "company" : "location"}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
-                className="inline-block"
-              >
-                {hoverShipper === embedId
-                  ? shipperMeta.company ?? shipperMeta.location ?? "—"
-                  : shipperMeta.location ?? shipperMeta.company ?? "—"}
-              </motion.span>
-            </AnimatePresence>
-          </motion.span>
-        </span>
-      </TableCell>
+          {hoverShipper === embedId ? shipperLocation : shipperCompany}
+        </motion.span>
+      </AnimatePresence>
+    </motion.span>
+  </span>
+</TableCell>
 
-      <TableCell>
-        {/* same hover UI */}
-        <span
-          onMouseEnter={() => setHoverClient(embedId)}
-          onMouseLeave={() => setHoverClient(null)}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+
+     <TableCell>
+  <span
+    onMouseEnter={() => setHoverClient(embedId)}
+    onMouseLeave={() => setHoverClient(null)}
+    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm"
+  >
+    <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
+    <motion.span layout className="whitespace-nowrap">
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.span
+          key={hoverClient === embedId ? "location" : "company"}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
+          className="inline-block"
         >
-          <MapPin className="h-3 w-3 text-sky-500" aria-hidden="true" />
-          <motion.span layout className="whitespace-nowrap">
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                key={hoverClient === embedId ? "company" : "location"}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.28, ease: [0.22, 0.61, 0.36, 1] }}
-                className="inline-block"
-              >
-                {hoverClient === embedId
-                  ? clientMeta.company ?? clientMeta.location ?? "—"
-                  : clientMeta.location ?? clientMeta.company ?? "—"}
-              </motion.span>
-            </AnimatePresence>
-          </motion.span>
-        </span>
-      </TableCell>
+          {hoverClient === embedId ? clientLocation : clientCompany}
+        </motion.span>
+      </AnimatePresence>
+    </motion.span>
+  </span>
+</TableCell>
 
       <TableCell className="text-right font-semibold">{dollars(profit)}</TableCell>
 

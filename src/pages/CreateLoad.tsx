@@ -124,7 +124,7 @@ const STATUS_LABELS: Record<StatusValue, string> = {
   "PickedUp": "Picked Up",
   "InTransit": "In Transit",
   "DELIVERED": "Delivered",
-  "CANCELED": "Canceled",
+  "CANCELED": "Cancelled",
   "LOST": "Lost",
 };
 
@@ -380,9 +380,8 @@ const [openCarrierInvoiceSheet, setOpenCarrierInvoiceSheet] = useState(false);
           </div>
         </div>
 
-        {/* center arrows with pagination */}
-        <div className="flex flex-col items-center justify-center gap-1 mx-auto">
-          {/* Load navigation arrows */}
+       
+        {/* <div className="flex flex-col items-center justify-center gap-1 mx-auto">
           <div className="flex items-center gap-3">
             <button
               onClick={goPrev}
@@ -398,9 +397,9 @@ const [openCarrierInvoiceSheet, setOpenCarrierInvoiceSheet] = useState(false);
             >
               <ChevronRight className="h-4 w-4" />
             </button>
-          </div>
+          </div>  */}
 
-          {/* Pagination controls */}
+          {/* Pagination controls
           <div className="flex items-center gap-2 text-[11px] text-gray-600">
             <button
               onClick={onPreviousPage}
@@ -429,7 +428,7 @@ const [openCarrierInvoiceSheet, setOpenCarrierInvoiceSheet] = useState(false);
           {!isLoadingLoads && totalLoads > 0 && (
             <span className="text-[10px] text-gray-400">{totalLoads} loads total</span>
           )}
-        </div>
+        </div> */}
 
         {/* right: Search / Add Task / Documents / Save */}
           {/* Search (hidden in popup mode) */}
@@ -1239,7 +1238,14 @@ const saveCharges = async () => {
     type: chargeType, // ✅ IMPORTANT (backend filters by this)
   }));
 
-  await api.put(`/api/loads/${loadId}/additional-charges`, rows);
+  await api.put(
+  `/api/loads/${loadId}/additional-charges`,
+  rows,
+  {
+    params: { type: chargeType }, // ✅ THIS IS THE FIX
+  }
+);
+
 
   // keep local state clean
   if (chargeType === "price") setPriceCharges(rows);
@@ -2653,11 +2659,10 @@ const deleteTask = async (taskId: string) => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium mb-1">Contact</label>
-                <Input
-  name="carrierContactPerson"
-  value={form.carrierContactPerson || ""}
+               <Input
+  name="carrierContactName"
+  value={form.carrierContactName || ""}
   onChange={handleChange}
-  className="h-9"
 />
 
               </div>
@@ -2692,15 +2697,14 @@ const deleteTask = async (taskId: string) => {
               />
             </div>
 
-            {/* Overall rating (read-only stars) */}
-            <div className="pt-2">
+            {/* <div className="pt-2">
               <div className="text-xs font-medium mb-1">Overall Rating</div>
               <div aria-label="Overall rating" className="text-2xl leading-none select-none">
                 {[1,2,3,4,5].map((s) => (
                   <span key={s} className={s <= carrierRating ? "text-yellow-500" : "text-gray-300"}>★</span>
                 ))}
               </div>
-            </div>
+            </div> */}
           </div>
         </SheetContent>
       </Sheet>
@@ -2777,7 +2781,7 @@ const deleteTask = async (taskId: string) => {
         </SheetContent>
       </Sheet>
 
-      {/* Freight lines side panel */}
+      {/* Freight lines side panel
       <Sheet open={showFreightSheet} onOpenChange={setShowFreightSheet}>
         <SheetContent side="right" className="w-[720px] sm:w-[820px] max-w-[95vw]">
           <SheetHeader>
@@ -2823,7 +2827,6 @@ const deleteTask = async (taskId: string) => {
                   </div>
                 </div>
 
-                {/* Commodity */}
                 <div>
                   <label className="block text-xs font-medium mb-1">Commodity</label>
                   <Input
@@ -2840,7 +2843,6 @@ const deleteTask = async (taskId: string) => {
                   />
                 </div>
 
-                {/* Dimensions */}
                 <div>
                   <label className="block text-xs font-medium mb-1">Dimensions (L × W × H)</label>
                   <div className="grid grid-cols-3 gap-2">
@@ -2883,7 +2885,7 @@ const deleteTask = async (taskId: string) => {
                   </div>
                 </div>
 
-                {/* Weight */}
+              
                 <div>
                   <label className="block text-xs font-medium mb-1">Weight</label>
                   <div className="grid grid-cols-[1fr_120px] gap-2">
@@ -2922,7 +2924,6 @@ const deleteTask = async (taskId: string) => {
               </div>
             ))}
 
-            {/* Add line */}
             <div className="pt-2">
               <Button
                 type="button"
@@ -2954,7 +2955,7 @@ const deleteTask = async (taskId: string) => {
               </Button>
             </div>
 
-            {/* Totals preview */}
+            {/* Totals preview 
             <div className="mt-4 rounded-xl border p-3 bg-gray-50">
               {(() => {
                 const { totalQty, totalWeightLb, dimsString } = computeFreightTotals(form.freightItems || []);
@@ -2978,7 +2979,7 @@ const deleteTask = async (taskId: string) => {
             </div>
           </div>
         </SheetContent>
-      </Sheet>
+      </Sheet> */}
 
       {/* Customs */}
       <Sheet open={showCustomsSheet} onOpenChange={setShowCustomsSheet}>
@@ -3767,7 +3768,7 @@ updateForm((p) => ({
   carrierEmail: carrier.email ?? "",
   carrierCompanyNumber: carrier.phone ?? "",
   carrierRating: carrier.rating ?? 0,   // ✅ persist in form state too
-carrierContactPerson: carrier?.contacts?.[0]?.fullName ?? "",
+carrierContactName: carrier?.contacts?.[0]?.fullName ?? "",
    carrierAddress: carrier.address1 ?? "",  // ✅ correct // UI-only unless backend supports it
 }));
 
@@ -3778,7 +3779,7 @@ carrierContactPerson: carrier?.contacts?.[0]?.fullName ?? "",
               ...p,
               carrierId: null,
               carrierCompanyName: "",
-             carrierContactPerson: "", 
+             carrierContactName: "", 
               carrierEmail: "",
               carrierAddress: "",
               carrierCompanyNumber: "",
@@ -3821,16 +3822,17 @@ carrierContactPerson: carrier?.contacts?.[0]?.fullName ?? "",
     {/* Contact Person */}
     <div>
       <label className="block text-xs font-medium mb-1">Contact Person</label>
-    <Input
-  name="carrierContactPerson"
-  value={form.carrierContactPerson || ""}
+  <Input
+  name="carrierContactName"
+  value={form.carrierContactName || ""}
   onChange={handleChange}
 />
+
 
     </div>
 
     {/* Overall rating (read-only) */}
-    <div className="md:col-span-2">
+    {/* <div className="md:col-span-2">
       <div className="text-xs font-medium mb-1">Overall Rating</div>
       <div aria-label="Overall rating" className="text-2xl leading-none select-none">
         {[1, 2, 3, 4, 5].map((s) => (
@@ -3842,7 +3844,7 @@ carrierContactPerson: carrier?.contacts?.[0]?.fullName ?? "",
           </span>
         ))}
       </div>
-    </div>
+    </div> */}
   </div>
 </SectionCard>
         </div>

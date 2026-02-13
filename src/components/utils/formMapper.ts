@@ -51,6 +51,7 @@ export default function mapLoadToForm(load: any): any {
     carrierEmail: load.carrierEmail ?? "",
     carrierAddress: load.carrierAddress ?? "",
     carrierCompanyNumber: load.carrierCompanyNumber ?? "",
+    carrierContactName: load.carrierContactName ?? "",
 
     // ✅ Equipment
     equipmentIds: Array.isArray(load.equipmentIds) ? load.equipmentIds : [],
