@@ -465,7 +465,7 @@ const handleNext = async (e: React.FormEvent) => {
                     name="companyPayableTerms"
                     type="number"
                     required
-                    placeholder="e.g., 30"
+                    placeholder="e.g., 45"
                     min={0}
                     max={365}
                     value={form.companyPayableTerms || ""}
@@ -478,7 +478,7 @@ const handleNext = async (e: React.FormEvent) => {
                     id="companyReceivableTerms"
                     name="companyReceivableTerms"
                     type="number"
-                    placeholder="e.g., 45"
+                    placeholder="e.g., 25"
                     min={0}
                     required
                     max={365}
