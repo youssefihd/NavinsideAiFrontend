@@ -1,10 +1,11 @@
 // src/pages/Index.tsx
 import type React from "react";
-import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
+import { useEffect,useCallback, useMemo, useRef, useState, useLayoutEffect } from "react";
 import axios from "@/lib/axios";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
+import api from "@/lib/axios";
 
 import {
   Eye,
@@ -521,6 +522,7 @@ function ChartSkeleton() {
    Cards
 ---------------------------------- */
 function EnRouteCard({ item }: { item: LoadSummary }) {
+  const navigate = useNavigate();
   const shipper = shipperOf(item);
   const consignee = consigneeOf(item);
   const profitCalc =
@@ -562,6 +564,9 @@ function EnRouteCard({ item }: { item: LoadSummary }) {
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border bg-white text-gray-700 ring-1 ring-sky-200 hover:bg-sky-50"
                 title="Quick view"
                 aria-label={`Quick view #${item.loadId ?? item.id}`}
+                 onClick={(e) => {
+      navigate(`/loads/update/${item.id}`);
+    }}
               >
                 <Eye className="h-4 w-4" />
               </button>
@@ -946,6 +951,25 @@ function TaskList() {
   const [amount, setAmount] = useState<number>(1);
   const [onDate, setOnDate] = useState<string>("");
   const [onTime, setOnTime] = useState<string>("09:00");
+    const [companyUsers, setCompanyUsers] = useState<ApiUser[]>([]);
+const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+const [taskAssigneeId, setTaskAssigneeId] = useState<string | null>(null);
+      const companyId = localStorage.getItem("companyId");
+
+const fetchCompanyUsers = useCallback(async () => {
+  if (!companyId) return;
+  setIsLoadingUsers(true);
+  try {
+    const res = await api.get("/api/users", { params: { companyId } });
+    setCompanyUsers(Array.isArray(res.data) ? res.data : []);
+  } finally {
+    setIsLoadingUsers(false);
+  }
+}, [companyId]);
+// 1) fetch users when TaskList mounts
+useEffect(() => {
+  void fetchCompanyUsers();
+}, [fetchCompanyUsers]);
 
   // Load tasks from backend on mount
   useEffect(() => {
@@ -1182,7 +1206,28 @@ const saveTask = async () => {
                   className="mt-1 w-full rounded-md border px-3 py-2"
                 />
               </div>
+ <div>
+        <label className="text-xs text-gray-600 mb-1">Assigned to</label>
+      <select
+  value={taskAssigneeId ?? ""}
+  onChange={(e) => setTaskAssigneeId(e.target.value ?e.target.value : null)}
 
+className="w-full rounded-md border px-3 py-2"
+>
+  <option value="">Unassigned</option>
+
+  {isLoadingUsers ? (
+    <option disabled>Loading users...</option>
+  ) : (
+    companyUsers.map((u) => (
+      <option key={u.id} value={u.id}>
+        {u.username}
+      </option>
+    ))
+  )}
+</select>
+
+      </div>
               {/* <div className="space-y-2">
                 <div className="text-xs text-gray-600">Remind</div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1377,11 +1422,16 @@ const saveTask = async () => {
 
   {/* ✅ View */}
   {t.loadId != null && (
-    <button
-      onClick={() => navigate(`/loads/update/${t.loadId}`)}
-      className="inline-flex items-center gap-1 text-xs text-gray-700 hover:underline"
-      title="View load"
-    >
+   <button
+  type="button"
+  onClick={(e) => {
+    e.preventDefault();
+    e.stopPropagation(); // ✅ prevents opening the popup
+    navigate(`/loads/update/${t.loadId}`);
+  }}
+  className="inline-flex items-center gap-1 text-xs text-gray-700 hover:underline"
+  title="View load"
+>
       <Eye className="h-3.5 w-3.5" /> View
     </button>
   )}

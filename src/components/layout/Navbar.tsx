@@ -361,7 +361,6 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                 onClick={() => document.getElementById("fileInput")?.click()}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
-                title="Click or drag a photo to upload"
               >
                 <Avatar className="h-16 w-16 ring-1 ring-sky-200">
                   {form.avatarBase64 ? (
@@ -376,7 +375,9 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                   <Upload className="h-5 w-5" />
                 </div>
               </div>
-
+<div className="text-base font-semibold text-slate-900 truncate">
+      {form.companyName || user.companyName || "—"}
+    </div>
               <input
                 id="fileInput"
                 type="file"
