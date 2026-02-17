@@ -279,6 +279,8 @@ const fetchLoads = async (opts?: { partnerId?: number; type?: "CLIENT" | "CARRIE
     });
 
     setLoads(res.data ?? []);
+    setLoadsPage(1);
+
   } catch (e: any) {
     setLoads([]);
     setLoadsError(
@@ -301,6 +303,23 @@ const fetchLoads = async (opts?: { partnerId?: number; type?: "CLIENT" | "CARRIE
   const [consigneeSuggestions, setConsigneeSuggestions] = useState<SuggestionItem[]>([]);
   const [selectedConsignee, setSelectedConsignee] = useState<SuggestionItem | null>(null);
   const [consigneeLoading, setConsigneeLoading] = useState(false);
+  const PAGE_SIZE = 5;
+
+const [loadsPage, setLoadsPage] = useState(1);
+
+const totalPages = useMemo(
+  () => Math.max(1, Math.ceil(loads.length / PAGE_SIZE)),
+  [loads.length]
+);
+
+const pagedLoads = useMemo(() => {
+  const start = (loadsPage - 1) * PAGE_SIZE;
+  return loads.slice(start, start + PAGE_SIZE);
+}, [loads, loadsPage]);
+useEffect(() => {
+  setLoadsPage(1);
+}, [selectedConsignee?.id]); // change this dependency per page (selectedClient?.id etc)
+
   useEffect(() => {
   const id = Number(selectedConsignee?.id);
   if (!id || Number.isNaN(id)) {
@@ -1522,6 +1541,54 @@ const embedId = String(l.id);
     </TableRow>
   );
 })}
+<div className="flex items-center justify-between mt-3">
+  <div className="text-xs text-gray-500">
+    Page <span className="font-semibold text-gray-800">{loadsPage}</span> of{" "}
+    <span className="font-semibold text-gray-800">{totalPages}</span>
+  </div>
+
+  <div className="flex items-center gap-1">
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 px-2"
+      onClick={() => setLoadsPage(1)}
+      disabled={loadsPage === 1}
+    >
+      {"<<"}
+    </Button>
+
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 px-2"
+      onClick={() => setLoadsPage((p) => Math.max(1, p - 1))}
+      disabled={loadsPage === 1}
+    >
+      {"<"}
+    </Button>
+
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 px-2"
+      onClick={() => setLoadsPage((p) => Math.min(totalPages, p + 1))}
+      disabled={loadsPage === totalPages}
+    >
+      {">"}
+    </Button>
+
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 px-2"
+      onClick={() => setLoadsPage(totalPages)}
+      disabled={loadsPage === totalPages}
+    >
+      {">>"}
+    </Button>
+  </div>
+</div>
 
                 </TableBody>
               </Table>

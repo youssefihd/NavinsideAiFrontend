@@ -339,7 +339,6 @@ title="Username can't contain spaces."
                 <label
                   htmlFor="avatarUpload"
                   className="h-40 w-40 rounded-full flex items-center justify-center cursor-pointer overflow-hidden bg-gray-200 dark:bg-gray-700"
-                  onClick={() => fileInputRef.current?.click()}
                 >
                   {avatar ? (
                     <img
@@ -359,7 +358,6 @@ title="Username can't contain spaces."
                   accept="image/*"
                   onChange={handleAvatarChange}
                   className="hidden"
-                  required
                 />
               </div>
             </div>

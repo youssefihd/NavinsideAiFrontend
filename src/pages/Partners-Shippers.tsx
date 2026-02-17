@@ -288,6 +288,7 @@ const fetchLoads = async (opts?: { partnerId?: number; type?: "CLIENT" | "CARRIE
     });
 
     setLoads(res.data ?? []);
+    setLoadsPage(1);
   } catch (e: any) {
     setLoads([]);
     setLoadsError(
@@ -302,6 +303,19 @@ const fetchLoads = async (opts?: { partnerId?: number; type?: "CLIENT" | "CARRIE
 
 const userId = localStorage.getItem("userId") || undefined;
 
+const PAGE_SIZE = 5;
+
+const [loadsPage, setLoadsPage] = useState(1);
+
+const totalPages = useMemo(
+  () => Math.max(1, Math.ceil(loads.length / PAGE_SIZE)),
+  [loads.length]
+);
+
+const pagedLoads = useMemo(() => {
+  const start = (loadsPage - 1) * PAGE_SIZE;
+  return loads.slice(start, start + PAGE_SIZE);
+}, [loads, loadsPage]);
 
 
 
@@ -320,6 +334,10 @@ const userId = localStorage.getItem("userId") || undefined;
   const [shipperSuggestions, setShipperSuggestions] = useState<SuggestionItem[]>([]);
   const [selectedShipper, setSelectedShipper] = useState<SuggestionItem | null>(null);
   const [shipperLoading, setShipperLoading] = useState(false);
+  useEffect(() => {
+  setLoadsPage(1);
+}, [selectedShipper?.id]); // change this dependency per page (selectedClient?.id etc)
+
   useEffect(() => {
   const id = Number(selectedShipper?.id);
   if (!id || Number.isNaN(id)) {
@@ -1026,7 +1044,7 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
             {contacts.map((contact, idx) => (
               <div
                 key={contact.id || idx}
-                className="grid md:grid-cols-8 gap-3 items-start border border-sky-100/60 rounded-xl p-3 bg-white/80 shadow-sm"
+                className="grid grid-cols-1 md:grid-cols-7 gap-3 items-start border border-sky-100/60 rounded-xl p-3 bg-white/80 shadow-sm"
               >
                 <div>
                   <label className="text-xs font-medium text-gray-600">Full Name</label>
@@ -1126,11 +1144,6 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
                   </div>
                 </div>
 
-                <div className="flex items-end justify-end">
-                  <Button type="button" variant="ghost" className="text-xs text-red-600 hover:bg-red-50" onClick={() => removeContact(contact.id)} disabled={contacts.length === 1}>
-                    Remove
-                  </Button>
-                </div>
               </div>
             ))}
           </CardContent>
@@ -1242,8 +1255,57 @@ const embedId = String(l.id);
         </div>
       </TableCell>
     </TableRow>
+    
   );
 })}
+<div className="flex items-center justify-between mt-3">
+  <div className="text-xs text-gray-500">
+    Page <span className="font-semibold text-gray-800">{loadsPage}</span> of{" "}
+    <span className="font-semibold text-gray-800">{totalPages}</span>
+  </div>
+
+  <div className="flex items-center gap-1">
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 px-2"
+      onClick={() => setLoadsPage(1)}
+      disabled={loadsPage === 1}
+    >
+      {"<<"}
+    </Button>
+
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 px-2"
+      onClick={() => setLoadsPage((p) => Math.max(1, p - 1))}
+      disabled={loadsPage === 1}
+    >
+      {"<"}
+    </Button>
+
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 px-2"
+      onClick={() => setLoadsPage((p) => Math.min(totalPages, p + 1))}
+      disabled={loadsPage === totalPages}
+    >
+      {">"}
+    </Button>
+
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 px-2"
+      onClick={() => setLoadsPage(totalPages)}
+      disabled={loadsPage === totalPages}
+    >
+      {">>"}
+    </Button>
+  </div>
+</div>
 
                 </TableBody>
               </Table>

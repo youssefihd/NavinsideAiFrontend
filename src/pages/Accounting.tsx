@@ -56,7 +56,7 @@ type AccountingRow = {
   deliveryCountry: string;
 
   deliveryDate?: string | null;
-
+pickupDate?: string | null;
   totalPrice: number;
   additionalChargesTotalPrice: number;
 
@@ -533,7 +533,7 @@ const apTotal = (r: AccountingRow) =>
   (r.totalCost ?? 0) + (r.additionalChargesTotalCost ?? 0);
 
 function daysSinceInvoice(r: AccountingRow) {
-  const base = r.pickupDate ?? r.deliveryDate;
+const base = r.deliveryDate;
   if (!base) return 0;
   const t = new Date(base).getTime();
   const diff = Math.floor((Date.now() - t) / DAY_MS);
@@ -820,16 +820,21 @@ export default function AccountingOverview() {
     },
     [termsByCompany, defaultTerms]
   );
-const updateLoadStatus = useCallback(
-  async (id: number, nextStatus: string) => {
+
+
+const updateLedgerStatus = useCallback(
+ async (id: number, ledger: "AR" | "AP", nextStatus: string) => {
     const companyId = localStorage.getItem("companyId");
     if (!companyId) return;
 
-    // optimistic update
+    // optimistic update (ONLY one field)
     setRows((prev) =>
-      prev.map((r) =>
-        r.id === id ? { ...r, arStatus: nextStatus, apStatus: nextStatus } : r
-      )
+      prev.map((r) => {
+        if (r.loadId !== id) return r;
+        return ledger === "AR"
+          ? { ...r, arStatus: nextStatus }
+          : { ...r, apStatus: nextStatus };
+      })
     );
 
     try {
@@ -845,15 +850,28 @@ const updateLoadStatus = useCallback(
   },
   []
 );
-
-const toggleStatus = useCallback(
+  const toggleARStatus = useCallback(
   (r: AccountingRow) => {
     const current = normalizeARStatus(r.arStatus);
     const next = current === "Paid" ? "Overdue" : "Paid";
-    updateLoadStatus(r.id, next);
+    updateLedgerStatus(r.loadId, "AR", next);
   },
-  [updateLoadStatus]
+  [updateLedgerStatus]
 );
+const toggleAPStatus = useCallback(
+  (r: AccountingRow) => {
+    const current = normalizeAPStatus(r.apStatus);
+    const next = current === "Paid" ? "Overdue" : "Paid";
+    updateLedgerStatus(r.loadId, "AP", next);
+  },
+  [updateLedgerStatus]
+);
+const arTotal = (r: AccountingRow) =>
+  (r.totalPrice ?? 0) + (r.additionalChargesTotalPrice ?? 0);
+
+const apTotal = (r: AccountingRow) =>
+  (r.totalCost ?? 0) + (r.additionalChargesTotalCost ?? 0);
+
 
   const computedDueFromTerms = useCallback(
     (r: AccountingRow) => {
@@ -996,17 +1014,19 @@ api.get("/api/accounting", { params })
       if (clientQuery.trim()) {
         const q = clientQuery.toLowerCase();
         r = r.filter((row) =>
-          [row.clientName, row.invoiceNumber, row.purchaseOrder, row.carrierName]
-            .filter(Boolean)
-            .some((v) => String(v).toLowerCase().includes(q))
-        );
+  [row.clientName, row.carrierName, String(row.loadId ?? "")]
+    .filter(Boolean)
+    .some((v) => String(v).toLowerCase().includes(q))
+);
+
       }
 
       const min = minAmt ? Number(minAmt) : null;
       const max = maxAmt ? Number(maxAmt) : null;
 
-      if (min != null) r = r.filter((row) => (row.total ?? 0) >= min);
-      if (max != null) r = r.filter((row) => (row.total ?? 0) <= max);
+    if (min != null) r = r.filter((row) => arTotal(row) >= min);
+if (max != null) r = r.filter((row) => arTotal(row) <= max);
+
 
       return r;
     },
@@ -1039,7 +1059,7 @@ api.get("/api/accounting", { params })
       ap = base.filter((row) => normalizeAPStatus(row.apStatus).toLowerCase() === target);
     }
 
-    const keyOf = (r: AccountingRow) => String(r.invoiceNumber ?? r.id ?? "");
+const keyOf = (r) => String(r.loadId ?? "");
     const set = new Set<string>();
     [...ar, ...ap].forEach((r) => set.add(keyOf(r)));
     const union = base.filter((r) => set.has(keyOf(r)));
@@ -1050,13 +1070,14 @@ api.get("/api/accounting", { params })
   const kpiRows = useMemo(() => applyDateWindow(rows), [applyDateWindow, rows]);
 
   const kpis = useMemo(() => {
-    const ar = kpiRows.reduce((acc, x) => acc + (x.total ?? 0), 0);
-    const ap = kpiRows.reduce((acc, x) => acc + (x.costTotal ?? 0), 0);
+   const ar = kpiRows.reduce((acc, x) => acc + arTotal(x), 0);
+const ap = kpiRows.reduce((acc, x) => acc + apTotal(x), 0);
+const totalProfit = kpiRows.reduce((acc, x) => acc + (arTotal(x) - apTotal(x)), 0);
+
 
     const overdueCount = kpiRows.filter((x) => isOverdueByTerms(x)).length;
 
-    const totalProfit = kpiRows.reduce((acc, x) => acc + (x.netProfit ?? 0), 0);
-    const avgMargin = ar ? (totalProfit / ar) * 100 : 0;
+const avgMargin = ar ? (totalProfit / ar) * 100 : 0;
 
     return { ar, ap, net: ar - ap, overdueCount, avgMargin };
   }, [kpiRows, isOverdueByTerms]);
@@ -1149,11 +1170,7 @@ api.get("/api/accounting", { params })
     },
     []
   );
-const arTotal = (r: AccountingRow) =>
-  (r.totalPrice ?? 0) + (r.additionalChargesTotalPrice ?? 0);
 
-const apTotal = (r: AccountingRow) =>
-  (r.totalCost ?? 0) + (r.additionalChargesTotalCost ?? 0);
 
 const pickupLabel = (r: AccountingRow) => {
   const company = (r.pickupCompanyName ?? "").trim();
@@ -1204,7 +1221,7 @@ const deliveryLabel = (r: AccountingRow) => {
         <StatusPill
           ledger="AR"
           status={r.arStatus || "SUBMITTED"}
-          onToggleStatus={() => toggleStatus(r)}
+          onToggleStatus={() => toggleARStatus(r)}
           onInspect={(e) => {
             e?.preventDefault();
             e?.stopPropagation();
@@ -1242,6 +1259,7 @@ const columnsAP: SimpleCol[] = [
         <StatusPill
           ledger="AP"
           status={r.apStatus || "SUBMITTED"}
+          onToggleStatus={() => toggleAPStatus(r)}
           onInspect={(e) => {
             e?.preventDefault();
             e?.stopPropagation();
