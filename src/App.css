@@ -4,6 +4,59 @@
   padding: 2rem;
   text-align: center;
 }
+.bol-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 20px;
+}
+
+.bol-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+
+.bol-brand-name {
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 350px;
+}
+
+.bol-header-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.bol-h1 {
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.bol-meta {
+  margin-top: 6px;
+}
+
+.bol-meta-row {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  font-size: 12px;
+}
+.bol-logo {
+  height: 70px;          /* 🔥 increase height */
+  max-width: 260px;      /* allow wider logos */
+  object-fit: contain;
+  flex: 0 0 auto;
+}
 
 .logo {
   height: 6em;

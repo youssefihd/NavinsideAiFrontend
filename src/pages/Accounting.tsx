@@ -789,6 +789,13 @@ function ManageTermsDialog({
 
 export default function AccountingOverview() {
   const [rows, setRows] = useState<AccountingRow[]>([]);
+  const [confirmPaidOpen, setConfirmPaidOpen] = useState(false);
+const [pendingPaid, setPendingPaid] = useState<{
+  ledger: "AR" | "AP";
+  loadId: number;
+  next: "Paid";
+} | null>(null);
+
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -823,49 +830,80 @@ export default function AccountingOverview() {
 
 
 const updateLedgerStatus = useCallback(
- async (id: number, ledger: "AR" | "AP", nextStatus: string) => {
+  async (id: number, ledger: "AR" | "AP", nextStatus: "Submitted" | "Overdue" | "Paid") => {
     const companyId = localStorage.getItem("companyId");
     if (!companyId) return;
 
-    // optimistic update (ONLY one field)
-    setRows((prev) =>
-      prev.map((r) => {
-        if (r.loadId !== id) return r;
-        return ledger === "AR"
-          ? { ...r, arStatus: nextStatus }
-          : { ...r, apStatus: nextStatus };
-      })
+    // If already Paid => do nothing (lock)
+    const row = rows.find(r => r.loadId === id);
+    const current =
+      ledger === "AR"
+        ? (normalizeARStatus(row?.arStatus) as any)
+        : (normalizeAPStatus(row?.apStatus) as any);
+
+    if (current === "Paid") return;
+
+    // optimistic UI
+    setRows(prev =>
+      prev.map(r =>
+        r.loadId !== id
+          ? r
+          : ledger === "AR"
+            ? { ...r, arStatus: nextStatus }
+            : { ...r, apStatus: nextStatus }
+      )
     );
 
     try {
-      await api.patch(
-        `/api/loads/${id}`,
-        { status: nextStatus },
-        { params: { companyId } }
-      );
+      // ✅ ONLY "Paid" needs backend persistence via timestamps
+      if (nextStatus === "Paid") {
+        if (ledger === "AR") {
+          await api.post(`/api/loads/${id}/ar/mark-paid`, null, { params: { companyId } });
+        } else {
+          await api.post(`/api/loads/${id}/ap/mark-paid`, null, { params: { companyId } });
+        }
+        return;
+      }
+
+      // Optional: if you want "Submitted" to mean "invoice sent" then call send-invoice:
+      // if (ledger === "AR" && nextStatus === "Submitted") {
+      //   await api.post(`/api/loads/${id}/ar/send-invoice`, null, { params: { companyId } });
+      // }
+
+      // Otherwise: for Submitted/Overdue you can just let backend compute automatically.
+      // So no API call is necessary here.
+
     } catch (e) {
-      console.error("Failed to update status", e);
-      // optional: refetch rows here
+      console.error("Failed to update accounting status", e);
     }
   },
-  []
+  [rows]
 );
-  const toggleARStatus = useCallback(
-  (r: AccountingRow) => {
-    const current = normalizeARStatus(r.arStatus);
-    const next = current === "Paid" ? "Overdue" : "Paid";
-    updateLedgerStatus(r.loadId, "AR", next);
-  },
-  [updateLedgerStatus]
-);
-const toggleAPStatus = useCallback(
-  (r: AccountingRow) => {
-    const current = normalizeAPStatus(r.apStatus);
-    const next = current === "Paid" ? "Overdue" : "Paid";
-    updateLedgerStatus(r.loadId, "AP", next);
-  },
-  [updateLedgerStatus]
-);
+const nextTriStatus = (current: "Submitted" | "Overdue" | "Paid") => {
+  if (current === "Submitted") return "Overdue";
+  if (current === "Overdue") return "Paid";
+  return "Paid"; // ✅ Paid stays Paid (no going back)
+};
+
+const requestToggle = useCallback((r: AccountingRow, ledger: "AR" | "AP") => {
+  const current =
+    ledger === "AR"
+      ? (normalizeARStatus(r.arStatus) as "Submitted" | "Overdue" | "Paid")
+      : (normalizeAPStatus(r.apStatus) as "Submitted" | "Overdue" | "Paid");
+
+  if (current === "Paid") return; // ✅ lock
+
+  const next = nextTriStatus(current);
+
+  if (next === "Paid") {
+    setPendingPaid({ ledger, loadId: r.loadId, next: "Paid" });
+    setConfirmPaidOpen(true);
+    return;
+  }
+
+  updateLedgerStatus(r.loadId, ledger, next);
+}, [updateLedgerStatus]);
+
 const arTotal = (r: AccountingRow) =>
   (r.totalPrice ?? 0) + (r.additionalChargesTotalPrice ?? 0);
 
@@ -1011,15 +1049,34 @@ api.get("/api/accounting", { params })
     (all: AccountingRow[]) => {
       let r = applyDateWindow(all);
 
-      if (clientQuery.trim()) {
-        const q = clientQuery.toLowerCase();
-        r = r.filter((row) =>
-  [row.clientName, row.carrierName, String(row.loadId ?? "")]
-    .filter(Boolean)
-    .some((v) => String(v).toLowerCase().includes(q))
-);
+   if (clientQuery.trim()) {
+  const q = clientQuery.toLowerCase();
 
-      }
+  r = r.filter((row) =>
+    [
+      row.clientName,
+      row.carrierName,
+      String(row.loadId ?? ""),
+
+      // ✅ pickup
+      row.pickupCompanyName,
+      row.pickupCity,
+      row.pickupProvince,
+      row.pickupCountry,
+      row.pickupAddress,
+
+      // ✅ delivery
+      row.deliveryCompanyName,
+      row.deliveryCity,
+      row.deliveryProvince,
+      row.deliveryCountry,
+      row.deliveryAddress,
+    ]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(q))
+  );
+}
+
 
       const min = minAmt ? Number(minAmt) : null;
       const max = maxAmt ? Number(maxAmt) : null;
@@ -1221,7 +1278,7 @@ const deliveryLabel = (r: AccountingRow) => {
         <StatusPill
           ledger="AR"
           status={r.arStatus || "SUBMITTED"}
-          onToggleStatus={() => toggleARStatus(r)}
+         onToggleStatus={() => requestToggle(r, "AR")}
           onInspect={(e) => {
             e?.preventDefault();
             e?.stopPropagation();
@@ -1259,7 +1316,7 @@ const columnsAP: SimpleCol[] = [
         <StatusPill
           ledger="AP"
           status={r.apStatus || "SUBMITTED"}
-          onToggleStatus={() => toggleAPStatus(r)}
+          onToggleStatus={() => requestToggle(r, "AP")}
           onInspect={(e) => {
             e?.preventDefault();
             e?.stopPropagation();
@@ -1342,15 +1399,15 @@ const columnsAP: SimpleCol[] = [
             <input type="number" inputMode="decimal" placeholder="Max $" value={maxAmt} onChange={(e) => setMaxAmt(e.target.value)} className="w-24 rounded border px-2 py-1" />
           </div>
 
-          <div className="ms-auto flex items-center gap-2">
+          {/* <div className="ms-auto flex items-center gap-2">
 
             <Button variant="outline" onClick={exportCsv}>Export CSV</Button>
-          </div>
+          </div> */}
         </div>
       </div>
 
       {/* KPIs */}
-      <KpiSummaryBar>
+      {/* <KpiSummaryBar>
         <KpiCard icon={DollarSign} label="A/R" value={CAD.format(kpis.ar)} accent="neutral" />
         <KpiCard icon={Truck} label="A/P" value={CAD.format(kpis.ap)} accent="neutral" />
         <KpiCard icon={ScaleIcon} label="Net" value={CAD.format(kpis.net)} accent={kpis.net >= 0 ? "ok" : "bad"} />
@@ -1358,7 +1415,7 @@ const columnsAP: SimpleCol[] = [
         <KpiCard icon={TrendingUp} label="Avg margin %" value={`${kpis.avgMargin.toFixed(1)}%`} accent="neutral" />
       </KpiSummaryBar>
 
-      <AgingHeatmapCard rows={kpiRows} />
+      <AgingHeatmapCard rows={kpiRows} /> */}
 
       {/* Tables */}
       <div
@@ -1476,9 +1533,45 @@ const columnsAP: SimpleCol[] = [
                 </div>
               )}
             </div>
+            
           </motion.div>
         </DialogContent>
       </Dialog>
+      <Dialog open={confirmPaidOpen} onOpenChange={setConfirmPaidOpen}>
+  <DialogContent className="max-w-md">
+    <DialogHeader>
+      <DialogTitle>Mark as Paid?</DialogTitle>
+      <DialogDescription>
+        Are you sure you want to set this as paid?
+      </DialogDescription>
+    </DialogHeader>
+
+    <div className="flex justify-end gap-2">
+      <Button
+        variant="outline"
+        onClick={() => {
+          setConfirmPaidOpen(false);
+          setPendingPaid(null);
+        }}
+      >
+        Cancel
+      </Button>
+
+      <Button
+        onClick={() => {
+          if (pendingPaid) {
+            updateLedgerStatus(pendingPaid.loadId, pendingPaid.ledger, "Paid");
+          }
+          setConfirmPaidOpen(false);
+          setPendingPaid(null);
+        }}
+      >
+        Yes, set as Paid
+      </Button>
+    </div>
+  </DialogContent>
+</Dialog>
+
     </div>
   );
 }
@@ -1555,6 +1648,7 @@ function KpiCard({
           {value}
         </div>
       </div>
+      
     </div>
   );
 }

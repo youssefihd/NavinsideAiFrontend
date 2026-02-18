@@ -804,7 +804,7 @@ type FeedbackDTO = {
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2 py-1">
-                  <button
+                  {/* <button
                     type="button"
                     onClick={() => toggleRole("shipper")}
                     className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
@@ -822,7 +822,7 @@ type FeedbackDTO = {
                     }`}
                   >
                     Consignee
-                  </button>
+                  </button> */}
                 </div>
 
                 {/* <Button
@@ -1269,9 +1269,9 @@ type FeedbackDTO = {
               return (
                 <div
                   key={key}
-                  className="grid md:grid-cols-8 gap-3 items-start border border-sky-100/60 rounded-xl p-3 bg-white/80 shadow-sm"
+                  className="grid grid-cols-1 md:grid-cols-7 gap-3 items-start border border-sky-100/60 rounded-xl p-3 bg-white/80 shadow-sm"
                 >
-                  <div className="md:col-span-2">
+                  <div>
                     <label className="text-xs font-medium text-gray-600">Full Name</label>
                     <Input
                       value={contact.contactFullname || ""}
@@ -1415,14 +1415,6 @@ type FeedbackDTO = {
                       </div>
                     </div>
 
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
-                      onClick={() => removeContact(idx)}
-                    >
-                      Remove
-                    </Button>
                   </div>
                 </div>
               );
@@ -1449,7 +1441,7 @@ type FeedbackDTO = {
                 </TableHeader>
 
                 <TableBody>
-                 {loads.map((l) => {
+                 {pagedLoads.map((l) => {
   const loadLabel = l.loadNumber ?? (l.id ? `NI-${l.id}` : "—");
 
 const shipperCompany = l.shipperCompanyName ?? "—";

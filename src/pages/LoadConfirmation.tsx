@@ -45,7 +45,7 @@ type LoadData = {
 
   carrierId: number | null;
   carrierCompanyName: string | null;
-  carrierDispatcher: string | null;
+  carrierContactName: string | null;
   carrierEmail: string | null;
   carrierAddress: string | null;
   carrierCompanyNumber: string | null;
@@ -75,11 +75,12 @@ type LoadData = {
 
   dispatcherId: number | null;
   accountManagerId: number | null;
-
+userFullName: string | null;
   equipmentIds: number[];
 
   additionalCharges: AdditionalCharge[];
-
+companyLogoUrl?: string | null;
+companyName?: string | null;
   totalPrice: number;
   totalCost: number;
   profit: number;
@@ -107,6 +108,36 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     </div>
   );
 }
+function buildLogoSrc(raw?: string | null) {
+  if (!raw) return null;
+
+  const s = String(raw).trim();
+
+  // If backend already sends a full data URL, use it
+  if (s.startsWith("data:image/")) return s;
+
+  // Remove ALL whitespace/newlines from base64
+  const cleaned = s.replace(/\s+/g, "");
+
+  // Default to png (you can store mime separately if you want)
+   if (cleaned.startsWith("/9j/")) {
+    return `data:image/jpeg;base64,${cleaned}`; // JPG
+  }
+
+  if (cleaned.startsWith("iVBORw0KGgo")) {
+    return `data:image/png;base64,${cleaned}`; // PNG
+  }
+
+  if (cleaned.startsWith("R0lGOD")) {
+    return `data:image/gif;base64,${cleaned}`; // GIF
+  }
+
+  // fallback
+  return `data:image/png;base64,${cleaned}`;
+}
+
+
+
 
 function formatMoney(n: number | null | undefined) {
   return `$${Number(n ?? 0).toFixed(2)}`;
@@ -129,6 +160,7 @@ export default function LoadConfirmation({ data }: LoadConfirmationProps) {
   // Prefer backend totals if provided.
   const totalPrice = Number(data.totalPrice ?? data.price ?? 0).toFixed(2);
   const totalCost = Number(data.totalCost ?? data.cost ?? 0).toFixed(2);
+const logoSrc = buildLogoSrc(data.companyLogoUrl);
 
   return (
     <div className="lc-page">
@@ -140,17 +172,30 @@ export default function LoadConfirmation({ data }: LoadConfirmationProps) {
 
       <div className="lc-doc" id="lc-print-root">
         <div className="lc-header">
-          <div
-            className="lc-header-logo"
-            style={{ flex: "30 0 60%", display: "flex", alignItems: "center", gap: "5px" }}
-          >
-            {/* You no longer have brokerCompany in the shape you sent.
-               Keep your existing logo/name source if you still have it elsewhere,
-               or remove this block / pass it separately. */}
-            <span className="lc-brand-name">Load Confirmation</span>
-          </div>
+<div className="lc-header">
+  <div className="lc-brand">
+    {logoSrc ? (
+      <img
+        src={logoSrc}
+        alt={data.companyName ?? "Company Logo"}
+        className="lc-logo"
+        onError={(e) => {
+          console.log("LOGO FAILED", (data.companyLogoUrl ?? "").slice(0, 60));
+          (e.currentTarget as HTMLImageElement).style.display = "none";
+        }}
+      />
+    ) : null}
 
-          <div className="lc-header-title" style={{ flex: "20 0 0%", textAlign: "right" }}>
+    <div className="lc-brand-text">
+      <div className="lc-title">{data.companyName ?? "Load Confirmation"}</div>
+    </div>
+  </div>
+
+   
+</div>
+
+
+           <div className="lc-header-title" style={{ flex: "20 0 0%", textAlign: "right" }}>
             <div className="lc-title">Load Confirmation</div>
             <div className="lc-subtitle">
               <span className="lc-pill">#{data.id}</span>
@@ -186,15 +231,13 @@ export default function LoadConfirmation({ data }: LoadConfirmationProps) {
 
           <div className="lc-row lc-row-2">
             <Section title="Carrier">
-              <div className="lc-fields lc-fields-1">
+              <div className="lc-fields">
                 <Field label="Carrier ID" value={data.carrierId ?? "—"} />
                 <Field label="Carrier Company" value={data.carrierCompanyName ?? "—"} />
-                <Field label="Dispatcher" value={data.carrierDispatcher ?? "—"} />
+                <Field label="Dispatcher" value={data.carrierContactName ?? "—"} />
                 <Field label="Email" value={data.carrierEmail ?? "—"} />
                 <Field label="Phone" value={data.carrierCompanyNumber ?? "—"} />
-                <Field label="Address" value={data.carrierAddress ?? "—"} />
-                <Field label="Rating" value={Number(data.carrierRating ?? 0).toFixed(1)} />
-              </div>
+                <Field label="Address" value={data.carrierAddress ?? "—"} />              </div>
             </Section>
 
             <Section title="Pricing Summary">
@@ -296,7 +339,7 @@ export default function LoadConfirmation({ data }: LoadConfirmationProps) {
           <Section title="Agreement & Sign-off">
             <div className="lc-sign">
               <div className="lc-sign-line">
-                Contract signed and agreed by <span className="lc-strong">________________________</span>
+                Contract signed and agreed by <span className="lc-strong"> <Field label="user full name" value={data.userFullName ?? "—"} /></span>
               </div>
               <div className="lc-sign-line">
                 Authorized Carrier Representative <span className="lc-strong">________________________</span>

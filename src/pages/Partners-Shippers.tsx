@@ -1167,7 +1167,7 @@ const loadShipperDetailsAndAutofill = async (id: number) => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                 {loads.map((l) => {
+                 {pagedLoads.map((l) => {
                   const loadLabel = l.loadNumber ?? (l.id ? `NI-${l.id}` : "—");
  const shipperCompany = l.shipperCompanyName ?? "—";
 const shipperLocation = `${l.shipperCity ?? "—"}, ${l.shipperProvince ?? "—"}`;

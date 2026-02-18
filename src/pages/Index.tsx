@@ -53,11 +53,11 @@ interface LoadSummary {
   profit?: number;
   service?: "LTL" | "FTL" | string;
   mode?: "LTL" | "FTL" | string;
-  shipperName?: string;
+  shipperCompanyName?: string;
   shipperCity?: string;
   pickupCompany?: string;
   pickupCity?: string;
-  consigneeName?: string;
+  consigneeCompanyName?: string;
   consigneeCity?: string;
   deliveryCompany?: string;
   deliveryCity?: string;
@@ -100,11 +100,12 @@ function last12MonthKeys() {
   return keys;
 }
 const shipperOf = (l: LoadSummary) => ({
-  name: l.shipperName ?? l.pickupCompany ?? undefined,
+  name: l.shipperCompanyName ?? l.pickupCompany ?? undefined,
   city: l.shipperCity ?? l.pickupCity ?? undefined,
 });
+
 const consigneeOf = (l: LoadSummary) => ({
-  name: l.consigneeName ?? l.deliveryCompany ?? undefined,
+  name: l.consigneeCompanyName ?? l.deliveryCompany ?? undefined,
   city: l.consigneeCity ?? l.deliveryCity ?? undefined,
 });
 

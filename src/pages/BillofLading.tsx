@@ -72,10 +72,11 @@ type LoadData = {
   consigneePostalCode: string | null;
   consigneeProvince: string | null;
   consigneeCountry: string | null;
-
+companyLogoUrl?: string | null;
+companyName?: string | null;
   equipmentIds: number[];
   additionalCharges: AdditionalCharge[];
-
+equipmentTypes:string[];
   totalPrice: number;
   totalCost: number;
   profit: number;
@@ -202,22 +203,26 @@ export default function BillofLading() {
   }, [loadId]);
 
   // ✅ build UI data from API load (keeps your UI exactly)
-  const ui = useMemo(() => {
-    const brokerCompany = { name: "Navinside AI Logistics Inc.", logoSrc: "/nv1.png" };
+const ui = useMemo(() => {
+  // remove Navinside example
+  const companyName = load?.companyName ?? "—";
+  const companyLogoUrl = load?.companyLogoUrl ?? null;
 
-    if (!load) {
-      return {
-        brokerCompany,
-        bol: { date: "", number: "", fobFromShipFrom: true, fobFromShipTo: false, barcodeTop: "CARRIER INFORMATION" },
-        carrier: { name: "—", trailerNo: "—", sealNumbers: "—", scac: "—", proNo: "—", permittedEquipment: "—" },
-        shipFrom: { name: "—", address1: "—", city: "—", province: "—", postal: "—", country: "—" },
-        shipTo: { name: "—", address1: "—", city: "—", province: "—", postal: "—", country: "—" },
-        thirdPartyBillTo: { company: "—", address1: "—", city: "—", province: "—", postal: "—", country: "—" },
-        freightTerms: { selected: "Collect" as FreightTerms },
-        pickup: { pickupNumber: "—", date: "—", time: "—", appointment: "No" as YesNo },
-        delivery: { dropoffNumber: "—", date: "—", time: "—", appointment: "No" as YesNo },
-        specialInstructions: "—",
-        customerOrderRows: [] as CustomerOrderRow[],
+  if (!load) {
+    return {
+      companyName,
+      companyLogoUrl,
+      // ...rest of your fallback ui
+      bol: { date: "", number: "", fobFromShipFrom: true, fobFromShipTo: false, barcodeTop: "CARRIER INFORMATION" },
+      carrier: { name: "—", trailerNo: "—", sealNumbers: "—", scac: "—", proNo: "—", permittedEquipment: "—" },
+      shipFrom: { name: "—", address1: "—", city: "—", province: "—", postal: "—", country: "—" },
+      shipTo: { name: "—", address1: "—", city: "—", province: "—", postal: "—", country: "—" },
+      thirdPartyBillTo: { company: "—", address1: "—", city: "—", province: "—", postal: "—", country: "—" },
+      freightTerms: { selected: "Collect" as FreightTerms },
+      pickup: { pickupNumber: "—", date: "—", time: "—", appointment: "No" as YesNo },
+      delivery: { dropoffNumber: "—", date: "—", time: "—", appointment: "No" as YesNo },
+      specialInstructions: "—",
+      customerOrderRows: [] as CustomerOrderRow[],
         bottom: {
           trailerLoaded: { byShipper: true, byDriver: false },
           freightCounted: { byShipper: true, byDriverPallets: true, byDriverPieces: false },
@@ -259,7 +264,8 @@ export default function BillofLading() {
     ];
 
     return {
-      brokerCompany,
+       companyName,
+    companyLogoUrl,
       bol: {
         date: new Date().toLocaleDateString(),
         number: `BOL-${load.id}`,
@@ -273,7 +279,7 @@ export default function BillofLading() {
         sealNumbers: "—",
         scac: "—",
         proNo: safe(load.trackingNumber),
-        permittedEquipment: load.equipmentIds?.length ? `EQUIP-${load.equipmentIds.join(",")}` : "—",
+        permittedEquipment: load.equipmentTypes?.length ? `${load.equipmentTypes.join(",")}` : "—",
       },
       shipFrom: {
         name: safe(load.shipperCompanyName),
@@ -334,7 +340,34 @@ export default function BillofLading() {
   const MAX_BOL_ROWS = 4;
   const visibleRows = ui.customerOrderRows.slice(0, MAX_BOL_ROWS);
   const remaining = Math.max(0, ui.customerOrderRows.length - visibleRows.length);
+function buildLogoSrc(raw?: string | null) {
+  if (!raw) return null;
 
+  const s = String(raw).trim();
+
+  // If backend already sends a full data URL, use it
+  if (s.startsWith("data:image/")) return s;
+
+  // Remove ALL whitespace/newlines from base64
+  const cleaned = s.replace(/\s+/g, "");
+
+  // Default to png (you can store mime separately if you want)
+   if (cleaned.startsWith("/9j/")) {
+    return `data:image/jpeg;base64,${cleaned}`; // JPG
+  }
+
+  if (cleaned.startsWith("iVBORw0KGgo")) {
+    return `data:image/png;base64,${cleaned}`; // PNG
+  }
+
+  if (cleaned.startsWith("R0lGOD")) {
+    return `data:image/gif;base64,${cleaned}`; // GIF
+  }
+
+  // fallback
+  return `data:image/png;base64,${cleaned}`;
+}
+const logoSrc = buildLogoSrc(ui.companyLogoUrl);
   if (loading) return <div style={{ padding: 16 }}>Loading Bill of Lading…</div>;
 
   if (error) {
@@ -346,6 +379,7 @@ export default function BillofLading() {
     );
   }
 
+
   // from here: UI is EXACTLY your mock UI, just replaced mock -> ui
   return (
     <div className="bol-page">
@@ -356,27 +390,47 @@ export default function BillofLading() {
       </div>
 
       <div className="bol-doc" id="bol-print-root">
-        {/* Header */}
-        <div className="bol-header">
-          <div className="bol-header-left" style={{ width: "70%" }}>
-            <img src={ui.brokerCompany.logoSrc} alt="Company logo" className="lc-logo" />
-            <div className="lc-brand-name">{ui.brokerCompany.name}</div>
-          </div>
+<div className="bol-doc" id="bol-print-root">
+  <div className="bol-header">
 
-          <div className="bol-header-right" style={{ width: "20%" }}>
-            <div className="bol-h1">Bill of Lading</div>
-            <div className="bol-meta">
-              <div className="bol-meta-row">
-                <span className="lc-label">Date</span>
-                <span className="lc-value">{ui.bol.date}</span>
-              </div>
-              <div className="bol-meta-row">
-                <span className="lc-label">Bill of Lading No</span>
-                <span className="lc-value">{ui.bol.number}</span>
-              </div>
-            </div>
-          </div>
+    {/* LEFT SIDE */}
+    <div className="bol-header-left">
+      {logoSrc ? (
+        <img
+          src={logoSrc}
+          alt={ui.companyName ?? "Company Logo"}
+          style={{ height: 75, maxWidth: 280, objectFit: "contain" }}
+          className="bol-logo"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).style.display = "none";
+          }}
+        />
+      ) : null}
+
+      <span className="bol-h1">
+        {ui.companyName ?? "—"}
+      </span>
+    </div>
+
+    {/* RIGHT SIDE */}
+    <div className="bol-header-right">
+      <div className="bol-h1">Bill of Lading</div>
+
+      <div className="bol-meta">
+        <div className="bol-meta-row">
+          <span className="lc-label">Date</span>
+          <span className="lc-value">{ui.bol.date}</span>
         </div>
+
+        <div className="bol-meta-row">
+          <span className="lc-label">Bill of Lading No</span>
+          <span className="lc-value">{ui.bol.number}</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
 
         {/* Top grid */}
         <div className="bol-top-grid">

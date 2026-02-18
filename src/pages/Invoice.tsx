@@ -86,6 +86,12 @@ type LoadData = {
   totalCost: number;
   profit: number;
   profitPourcentage: string;
+  companyLogoUrl?: string | null;
+companyName?: string | null;
+companyAddress?:string | null;
+receivableTerms?: number | null;
+companyPhone?: string | null;
+
 };
 
 type InvoiceViewModel = {
@@ -105,10 +111,10 @@ type InvoiceViewModel = {
   basePrice: number;
   priceCharges: AdditionalCharge[];
   totalPrice: number;
-
+logoSrc:string;
   orderedBy: string;
   payTo: string;
-
+companyName:string;
   issuer: {
     name: string;
     logoSrc: string;
@@ -248,19 +254,46 @@ const MOCK_LOAD: LoadData = {
   profit: 740,
   profitPourcentage: "27.3%",
 };
+function buildLogoSrc(raw?: string | null) {
+  if (!raw) return null;
+
+  const s = String(raw).trim();
+
+  // If backend already sends a full data URL, use it
+  if (s.startsWith("data:image/")) return s;
+
+  // Remove ALL whitespace/newlines from base64
+  const cleaned = s.replace(/\s+/g, "");
+
+  // Default to png (you can store mime separately if you want)
+   if (cleaned.startsWith("/9j/")) {
+    return `data:image/jpeg;base64,${cleaned}`; // JPG
+  }
+
+  if (cleaned.startsWith("iVBORw0KGgo")) {
+    return `data:image/png;base64,${cleaned}`; // PNG
+  }
+
+  if (cleaned.startsWith("R0lGOD")) {
+    return `data:image/gif;base64,${cleaned}`; // GIF
+  }
+
+  // fallback
+  return `data:image/png;base64,${cleaned}`;
+}
 
 function buildInvoice(load: LoadData | null): InvoiceViewModel {
-  const issuer = {
-    name: "Clency Logistics",
-    logoSrc: "/cl.png",
-    addressLines: ["808-550 Rue Jean d'Estrées", "Montreal, Quebec, H3C 6W1"],
-    phone: "+15144370118",
-    taxLines: ["Federal Tax License: 766141204 RT0001", "Provincial Tax License: 1228750839 TQ0001"],
-    termsLine: "Clency's payment terms are net 25 days.",
-  };
-
   const src = load ?? MOCK_LOAD;
-
+ const issuer = {
+    name: src.companyName ?? "—",
+    logoSrc: buildLogoSrc(src.companyLogoUrl) ?? "",
+    addressLines: src.companyAddress
+      ? src.companyAddress.split(",").map((s) => s.trim())
+      : ["—"],
+    phone: src.companyPhone ?? "—",
+    taxLines: [],
+    termsLine: src.receivableTerms != null ? `${src.receivableTerms} Days` : "—",
+  };
   const priceCharges = (src.additionalCharges ?? []).filter((c) => c.type === "price");
   const priceChargesTotal = priceCharges.reduce((s, c) => s + Number(c.amount ?? 0), 0);
 
@@ -287,19 +320,21 @@ function buildInvoice(load: LoadData | null): InvoiceViewModel {
   ]);
 
   const equipment = src.equipmentTypes?.length ? `${src.equipmentTypes.join(", ")}` : "—";
-
+const logoSrc = buildLogoSrc(src.companyLogoUrl);
+const companyName = src.companyName;
   const invoiceDate = toDisplayDate(src.pickupDate); // matches old template behavior
   const dueDate = addDaysDisplay(src.pickupDate, 25);
 
   return {
     invoiceNumber: `INV-${src.id}`,
+    companyName,
     invoiceDate,
     dueDate,
     purchaseOrder: safe(src.purchaseOrder),
 
     clientName: safe(src.clientCompanyName),
     contact: safe(src.clientContact),
-
+logoSrc,
     pickup,
     delivery,
     loadType: safe(src.type),
@@ -407,7 +442,8 @@ export default function Invoice() {
           </div>
 
           <div style={{ flex: "1 1 0%", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <img src={ui.issuer.logoSrc} alt="Company logo" className="lc-logo" />
+           {ui.logoSrc ? <img src={ui.logoSrc} alt="Company logo" className="lc-logo" /> : null}
+             <span className="lc-pill">{ui.companyName}</span>
           </div>
 
           <div
@@ -473,23 +509,30 @@ export default function Invoice() {
             </div>
           </Section>
 
-          {/* Company Details */}
-          <Section title="Company Details">
-            <div className="lc-fields lc-fields-1" style={{ textAlign: "center" }}>
-              <Field
-                label={ui.issuer.name}
-                value={
-                  <div style={{ lineHeight: 1.5 }}>
-                    <div>{ui.issuer.addressLines[0]}</div>
-                    <div>{ui.issuer.addressLines[1]}</div>
-                    <div>Company Phone: {ui.issuer.phone}</div>
-                  </div>
-                }
-              />
+         <Section title="Company Details">
+  <div className="lc-fields lc-fields-1" style={{ textAlign: "center" }}>
+    <Field
+      label={ui.issuer.name}
+      value={
+        <div style={{ lineHeight: 1.6 }}>
+          {ui.issuer.addressLines.map((line: string, i: number) => (
+            <div key={i}>{line}</div>
+          ))}
 
-              <Field label="Payment Terms" value={ui.issuer.termsLine} />
-            </div>
-          </Section>
+          <div style={{ marginTop: 6 }}>
+            Company Phone: {ui.issuer.phone}
+          </div>
+        </div>
+      }
+    />
+
+    <Field
+      label="Payment Terms"
+      value={ui.issuer.termsLine}
+    />
+  </div>
+</Section>
+
         </div>
 
         <div className="lc-footer">Powered by Navinside Ai</div>

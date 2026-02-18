@@ -3353,7 +3353,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                 >
                   <CalendarClock className="h-5 w-5" />
                 </button>
-                <button
+                {/* <button
                   type="button"
                   onClick={() => setShowFreightSheet(true)}
                   className="h-10 w-10 rounded-full border border-amber-300 bg-white text-amber-700 shadow-sm hover:bg-amber-50 flex items-center justify-center"
@@ -3361,8 +3361,8 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                   aria-label="Open freight lines"
                 >
                   <Plus className="h-5 w-5" />
-                </button>
-                <button
+                </button> */}
+                {/* <button
                   type="button"
                   onClick={() => {
                     if (!isCrossBorder) return;
@@ -3379,7 +3379,7 @@ suggestions={shippers.map((s) => ({ id: s.id, label: s.companyShipperName }))}
                   aria-label="Open customs broker"
                 >
                   <ArrowLeftRight className="h-5 w-5" />
-                </button>
+                </button> */}
               </div>
             </div>
 

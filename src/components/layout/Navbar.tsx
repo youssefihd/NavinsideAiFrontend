@@ -375,9 +375,6 @@ export function Navbar({ username = "", email = "" }: NavbarProps) {
                   <Upload className="h-5 w-5" />
                 </div>
               </div>
-<div className="text-base font-semibold text-slate-900 truncate">
-      {form.companyName || user.companyName || "—"}
-    </div>
               <input
                 id="fileInput"
                 type="file"
