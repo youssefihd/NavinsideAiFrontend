@@ -802,8 +802,8 @@ type FeedbackDTO = {
             <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <CardTitle className="text-lg font-semibold">Consignee Details</CardTitle>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2 py-1">
+              {/* <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2 py-1"> */}
                   {/* <button
                     type="button"
                     onClick={() => toggleRole("shipper")}
@@ -823,7 +823,7 @@ type FeedbackDTO = {
                   >
                     Consignee
                   </button> */}
-                </div>
+                {/* </div> */}
 
                 {/* <Button
                   type="button"
@@ -860,7 +860,7 @@ type FeedbackDTO = {
                   <Save className="h-4 w-4" />
                   Save
                 </Button>
-              </div>
+              {/* </div> */}
             </CardHeader>
 
             <CardContent className="space-y-6">

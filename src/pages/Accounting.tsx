@@ -1370,12 +1370,12 @@ const columnsAP: SimpleCol[] = [
             <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="rounded border px-2 py-1" />
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* <div className="flex items-center gap-2">
             <button onClick={() => setPreset("MTD")} className="rounded-full border px-3 py-1 text-xs hover:bg-slate-50">MTD</button>
             <button onClick={() => setPreset("LastMonth")} className="rounded-full border px-3 py-1 text-xs hover:bg-slate-50">Last month</button>
             <button onClick={() => setPreset("YTD")} className="rounded-full border px-3 py-1 text-xs hover:bg-slate-50">YTD</button>
             <button onClick={() => setPreset("L12M")} className="rounded-full border px-3 py-1 text-xs hover:bg-slate-50">Last 12m</button>
-          </div>
+          </div> */}
 
           <div className="flex items-center gap-2">
             <input
@@ -1389,8 +1389,8 @@ const columnsAP: SimpleCol[] = [
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded border px-2 py-1">
               <option value="">All statuses</option>
               <option value="Submitted">Submitted</option>
-              <option value="Pending Documents">Pending Documents</option>
-              <option value="Pending Delivery">Pending Delivery</option>
+              {/* <option value="Pending Documents">Pending Documents</option>
+              <option value="Pending Delivery">Pending Delivery</option> */}
               <option value="Paid">Paid</option>
               <option value="Overdue">Overdue</option>
             </select>

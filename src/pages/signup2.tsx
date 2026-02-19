@@ -259,7 +259,7 @@ const handleSignup = async (e: React.FormEvent) => {
     // ✅ clear drafts, keep only token
     localStorage.removeItem("signupCompanyInfo");
     localStorage.removeItem("signupApplicationDraft"); // if you used it before
-    localStorage.setItem("token", token);
+localStorage.setItem("accessToken", token);
     localStorage.setItem("companyId", res.data?.companyId ?? "");
     localStorage.setItem("userId", res.data?.userId ?? "");
 
