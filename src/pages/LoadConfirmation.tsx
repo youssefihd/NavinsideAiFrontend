@@ -339,10 +339,10 @@ const logoSrc = buildLogoSrc(data.companyLogoUrl);
           <Section title="Agreement & Sign-off">
             <div className="lc-sign">
               <div className="lc-sign-line">
-                Contract signed and agreed by <span className="lc-strong"> <Field label="user full name" value={data.userFullName ?? "—"} /></span>
+                Contract signed and agreed by <span className="lc-strong"> <Field value={data.userFullName ?? "—"} /></span>
               </div>
               <div className="lc-sign-line">
-                Authorized Carrier Representative <span className="lc-strong">________________________</span>
+                Authorized Carrier Representative <span className="lc-strong"> <Field value={data.carrierContactName ?? "—"} /></span>
               </div>
 
               <div className="lc-sign-boxes">
@@ -358,6 +358,7 @@ const logoSrc = buildLogoSrc(data.companyLogoUrl);
                 </div>
               </div>
             </div>
+            <div className="lc-footer">A Confirmation of the shipment by email equals an official signature.</div>
           </Section>
         </div>
 

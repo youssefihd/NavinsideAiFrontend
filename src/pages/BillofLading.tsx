@@ -571,7 +571,7 @@ const logoSrc = buildLogoSrc(ui.companyLogoUrl);
           </div>
         </div>
 
-        {/* Customer Order Information table */}
+        {/* Customer Order Information table 
         <div className="bol-box">
           <BoxTitle>Customer Order Information</BoxTitle>
           <div className="bol-body">
@@ -621,7 +621,7 @@ const logoSrc = buildLogoSrc(ui.companyLogoUrl);
               </div>
             </div>
           </div>
-        </div>
+        </div>*/}
 
         {/* Signatures */}
         <div className="bol-sign">
