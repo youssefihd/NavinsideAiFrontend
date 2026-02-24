@@ -169,7 +169,7 @@ function UsersGridTable({ rows }: { rows: AppUser[] }) {
         <HeadCell>Email</HeadCell>
         <HeadCell>Phone</HeadCell>
         <HeadCell>Birthday</HeadCell>
-        <HeadCell>Role</HeadCell>
+        {/* <HeadCell>Role</HeadCell> */}
       </div>
 
       {/* Body */}
@@ -229,10 +229,10 @@ function UsersGridTable({ rows }: { rows: AppUser[] }) {
 </Cell>
 
 
-              {/* Role (CENTER) */}
+              {/* Role (CENTER)
               <Cell>
                 <RoleBadge role={role} />
-              </Cell>
+              </Cell> */}
             </div>
           );
         })}

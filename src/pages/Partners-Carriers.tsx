@@ -1,5 +1,6 @@
       // src/pages/Partners-Carriers.tsx
 import api from "@/lib/axios";
+import { feedbackApi, FeedbackDTO } from "@/lib/feedbackApi";
 import AutocompleteInput from "@/components/common/AutocompleteInput";
       import React, { useCallback, useMemo, useRef, useState ,useEffect} from "react";
       import { AnimatePresence, motion } from "framer-motion";
@@ -471,12 +472,11 @@ type FeedbackDTO = {
    const [feedback, setFeedback] = useState<FeedbackDTO[]>([]);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const FEEDBACK_TYPE: FeedbackTarget = FEEDBACK_TARGETS.CARRIER;
-  const hasSelectedCompany = !searchMode && Boolean(selectedCarrier?.id);
-  const targetId = hasSelectedCompany ? Number(selectedCarrier?.id) : undefined;
-  const selectedCompanyName = hasSelectedCompany
-    ? (selectedCarrier?.label ?? company.name ?? "").trim()
-    : "";
+const FEEDBACK_TYPE: "CARRIER" | "CLIENT" | "SHIPPER" | "CONSIGNEE" = "CARRIER"; const hasSelectedCompany = Boolean(selectedCarrier?.id);
+const targetId = hasSelectedCompany ? Number(selectedCarrier?.id) : undefined;
+const selectedCompanyName = hasSelectedCompany
+  ? (selectedCarrier?.label ?? company.name ?? "").trim()
+  : "";
   const visibleFeedback =
     hasSelectedCompany && Number.isFinite(targetId)
       ? feedback.filter((f) => Number(f.targetId) === Number(targetId))

@@ -444,8 +444,8 @@ const [openCarrierInvoiceSheet, setOpenCarrierInvoiceSheet] = useState(false);
                     : "bg-white text-sky-700 hover:bg-sky-50"
                 }`}
               >
-                <SearchIcon className="h-4 w-4" />
-                {searchMode ? "Submit" : "Search"}
+                {/* <SearchIcon className="h-4 w-4" />
+                {searchMode ? "Submit" : "Search"} */}
               </button>
 
               {searchMode && (

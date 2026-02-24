@@ -331,11 +331,13 @@ export default function CreateUpdateUser() {
     if (isEdit && id) {
       await api.put(`/api/users/${id}?${queryParams.toString()}`, payload);
       toast({ title: "User updated" });
+      navigate("/users");
     } else {
       // Add this before your api calls
 console.log("Payload being sent:", JSON.stringify(payload, null, 2));
       await api.post(`/api/users?${queryParams.toString()}`, payload);
       toast({ title: "User created" });
+      navigate("/users");
     }
 
     // ... rest of success handling ...
