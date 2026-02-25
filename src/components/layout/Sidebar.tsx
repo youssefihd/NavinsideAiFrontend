@@ -2,6 +2,8 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import SupportPopup from "@/components/support/SupportPopup";
+
 import {
   Package,
   Users,
@@ -44,7 +46,7 @@ const SidebarLink = ({ to, icon: Icon, title, isCollapsed }: SidebarLinkProps) =
   );
 };
 
-export function Sidebar() {
+export function Sidebar({ collapsed }: { collapsed?: boolean }) {
   const [isCollapsed, setIsCollapsed] = useState(true);
 
   const sidebarLinks = [
@@ -92,6 +94,9 @@ export function Sidebar() {
             />
           ))}
         </nav>
+      </div>
+       <div className="border-t p-2">
+        <SupportPopup sidebarCollapsed={isCollapsed} />
       </div>
     </aside>
   );

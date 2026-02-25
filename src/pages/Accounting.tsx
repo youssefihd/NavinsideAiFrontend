@@ -880,9 +880,8 @@ const updateLedgerStatus = useCallback(
   [rows]
 );
 const nextTriStatus = (current: "Submitted" | "Overdue" | "Paid") => {
-  if (current === "Submitted") return "Overdue";
-  if (current === "Overdue") return "Paid";
-  return "Paid"; // ✅ Paid stays Paid (no going back)
+ if (current === "Paid") return "Paid";
+  return "Paid";
 };
 
 const requestToggle = useCallback((r: AccountingRow, ledger: "AR" | "AP") => {

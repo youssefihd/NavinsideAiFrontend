@@ -1,6 +1,5 @@
       // src/pages/Partners-Carriers.tsx
 import api from "@/lib/axios";
-import { feedbackApi, FeedbackDTO } from "@/lib/feedbackApi";
 import AutocompleteInput from "@/components/common/AutocompleteInput";
       import React, { useCallback, useMemo, useRef, useState ,useEffect} from "react";
       import { AnimatePresence, motion } from "framer-motion";
@@ -472,7 +471,8 @@ type FeedbackDTO = {
    const [feedback, setFeedback] = useState<FeedbackDTO[]>([]);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-const FEEDBACK_TYPE: "CARRIER" | "CLIENT" | "SHIPPER" | "CONSIGNEE" = "CARRIER"; const hasSelectedCompany = Boolean(selectedCarrier?.id);
+const FEEDBACK_TYPE = "CARRIER" as const;
+const hasSelectedCompany = Boolean(selectedCarrier?.id);
 const targetId = hasSelectedCompany ? Number(selectedCarrier?.id) : undefined;
 const selectedCompanyName = hasSelectedCompany
   ? (selectedCarrier?.label ?? company.name ?? "").trim()
@@ -487,16 +487,42 @@ const selectedCompanyName = hasSelectedCompany
     return sum / visibleFeedback.length;
   }, [visibleFeedback]);
   
-  const fetchFeedback = async (targetId: number) => {
+const fetchFeedback = async (targetType: "SHIPPER"|"CLIENT"|"CARRIER"|"CONSIGNEE", targetId: number) => {
+  const res = await api.get<FeedbackDTO[]>("/api/feedback", {
+    params: { targetType, targetId },
+  });
+  return res.data ?? [];
+};
+
+const postFeedback = async (
+  userId: string | undefined,
+  targetType: "SHIPPER"|"CLIENT"|"CARRIER"|"CONSIGNEE",
+  targetId: number,
+  rating: number,
+  comment: string
+) => {
+  const res = await api.post<FeedbackDTO>(
+    "/api/feedback",
+    { targetType, targetId, rating, comment },
+    { params: { userId } }
+  );
+  return res.data;
+};
+  
+  useEffect(() => {
+  if (!targetId) {
+    setFeedback([]);
+    setFeedbackError(null);
+    setFeedbackLoading(false);
+    return;
+  }
+
+  const run = async () => {
     try {
       setFeedbackLoading(true);
       setFeedbackError(null);
-  
-      const res = await api.get<FeedbackDTO[]>("/api/feedback", {
-        params: { targetType: FEEDBACK_TYPE, targetId },
-      });
-  
-      setFeedback(res.data ?? []);
+      const list = await fetchFeedback(FEEDBACK_TYPE, targetId);
+      setFeedback(list);
     } catch (e: any) {
       setFeedback([]);
       setFeedbackError(e?.response?.data?.message ?? e?.message ?? "Failed to load feedback");
@@ -504,51 +530,32 @@ const selectedCompanyName = hasSelectedCompany
       setFeedbackLoading(false);
     }
   };
-  React.useEffect(() => {
-    if (!hasSelectedCompany || !selectedCompanyName) {
-      setFeedback([]);
-      setFeedbackError(null);
-      setFeedbackLoading(false);
-      return;
-    }
 
-    fetchFeedback(targetId!);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasSelectedCompany, selectedCompanyName, targetId]);
-  
+  run();
+}, [targetId, FEEDBACK_TYPE]);
   const submitComment = async () => {
-    if (!hasSelectedCompany || !selectedCompanyName) {
-      toast({ title: "Select a company", description: "Choose a company before adding feedback." });
-      return;
-    }
+  if (!targetId) {
+    toast({ title: "Select a company", description: "Choose a company before adding feedback." });
+    return;
+  }
 
-    const text = draftCompanyRatingComment.trim();
-    const rating = company.companyRating ?? 0;
-    if (!text || rating <= 0) {
-      toast({ title: "Missing info", description: "Add a rating (1-5) and a comment." });
-      return;
-    }
-  
-    try {
-      const res = await api.post<FeedbackDTO>(
-        "/api/feedback",
-        {
-          targetType: FEEDBACK_TYPE,
-          targetId,
-          companyName: selectedCompanyName,
-          rating,
-          comment: text,
-        },
-        { params: { userId } }
-      );
-  
-      setFeedback((prev) => [res.data, ...prev]);
-      setDraftCompanyRatingComment("");
-      toast({ title: "Posted", description: "Feedback saved." });
-    } catch (e: any) {
-      toast({ title: "Post failed", description: e?.response?.data?.message ?? e?.message ?? "Error" });
-    }
-  };
+  const text = draftCompanyRatingComment.trim();
+  const rating = company.companyRating ?? 0;
+
+  if (!text || rating <= 0) {
+    toast({ title: "Missing info", description: "Add a rating (1-5) and a comment." });
+    return;
+  }
+
+  try {
+    const saved = await postFeedback(userId, FEEDBACK_TYPE, targetId, rating, text);
+    setFeedback((prev) => [saved, ...prev]);
+    setDraftCompanyRatingComment("");
+    toast({ title: "Posted", description: "Feedback saved." });
+  } catch (e: any) {
+    toast({ title: "Post failed", description: e?.response?.data?.message ?? e?.message ?? "Error" });
+  }
+};
         const [draftCompanyRatingComment, setDraftCompanyRatingComment] = useState("");
 
         /* ---------------------------------

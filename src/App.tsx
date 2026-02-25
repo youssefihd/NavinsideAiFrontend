@@ -110,84 +110,71 @@ const App = () => {
           <AuthHandler onReady={() => setReady(true)} />
           {ready && (
             <BrowserRouter basename={basename}>
-              <Routes>
-              <Route path="/invoice/:id" element={<Invoice />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/signup" element={<Signup />} />
-              <Route path="/signup2" element={<Signup2 />} />
-              <Route path="/SignupConfirmation" element={<SignupConfirmation />} />
-                {/* Dashboard & Main Pages */}
-                
-                <Route path="/" element={<MainLayout><Index /></MainLayout>} />
-                <Route path="/emails" element={<MainLayout><Emails /></MainLayout>} />
+      <Routes>
+  {/* PUBLIC */}
+  <Route path="/invoice/:id" element={<Invoice />} />
+  <Route path="/login" element={<Login />} />
+  <Route path="/signup" element={<Signup />} />
+  <Route path="/signup2" element={<Signup2 />} />
+  <Route path="/SignupConfirmation" element={<SignupConfirmation />} />
 
-                {/* Loads */}
-                <Route path="/loads" element={<MainLayout><Loads /></MainLayout>} />
-                <Route path="/loads/create" element={<MainLayout><CreateLoad /></MainLayout>} />
-                <Route path="/loads/update/:id" element={<MainLayout><CreateLoad /></MainLayout>} />
-                <Route path="/print/load-confirmation/:id" element={<LoadConfirmation />} />
-                <Route path="/billoflading/:id" element={<BillofLading />} />
+  {/* PROTECTED */}
+  <Route element={<PrivateRoute />}>
+    <Route path="/" element={<MainLayout><Index /></MainLayout>} />
+    <Route path="/emails" element={<MainLayout><Emails /></MainLayout>} />
 
-                {/* Clients */}
-                <Route path="/clients" element={<MainLayout><Clients /></MainLayout>} />
-                <Route path="/clients/create" element={<MainLayout><CreateUpdateClient /></MainLayout>} />
-                <Route path="/clients/edit/:id" element={<MainLayout><CreateUpdateClient /></MainLayout>} />
+    <Route path="/loads" element={<MainLayout><Loads /></MainLayout>} />
+    <Route path="/loads/create" element={<MainLayout><CreateLoad /></MainLayout>} />
+    <Route path="/loads/update/:id" element={<MainLayout><CreateLoad /></MainLayout>} />
+    <Route path="/print/load-confirmation/:id" element={<LoadConfirmation />} />
+    <Route path="/billoflading/:id" element={<BillofLading />} />
 
-                {/* Carriers */}
-                <Route path="/carriers" element={<MainLayout><Carriers /></MainLayout>} />
-                <Route path="/carriers/create" element={<MainLayout><CreateUpdateCarriers /></MainLayout>} />
-                <Route path="/carriers/edit/:id" element={<MainLayout><CreateUpdateCarriers /></MainLayout>} />
+    <Route path="/clients" element={<MainLayout><Clients /></MainLayout>} />
+    <Route path="/clients/create" element={<MainLayout><CreateUpdateClient /></MainLayout>} />
+    <Route path="/clients/edit/:id" element={<MainLayout><CreateUpdateClient /></MainLayout>} />
 
-                {/* Consignees */}
-                <Route path="/consignees" element={<MainLayout><Consignees /></MainLayout>} />
-                <Route path="/consignees/create" element={<MainLayout><ConsigneeForm /></MainLayout>} />
-                <Route path="/consignees/edit/:id" element={<MainLayout><ConsigneeForm /></MainLayout>} />
+    <Route path="/carriers" element={<MainLayout><Carriers /></MainLayout>} />
+    <Route path="/carriers/create" element={<MainLayout><CreateUpdateCarriers /></MainLayout>} />
+    <Route path="/carriers/edit/:id" element={<MainLayout><CreateUpdateCarriers /></MainLayout>} />
 
-                {/* Equipments */}
-                <Route path="/equipments" element={<MainLayout><Equipments /></MainLayout>} />
-                <Route path="/equipments/create" element={<MainLayout><CreateUpdateEquipment /></MainLayout>} />
-                <Route path="/equipments/edit/:id" element={<MainLayout><CreateUpdateEquipment /></MainLayout>} />
+    <Route path="/consignees" element={<MainLayout><Consignees /></MainLayout>} />
+    <Route path="/consignees/create" element={<MainLayout><ConsigneeForm /></MainLayout>} />
+    <Route path="/consignees/edit/:id" element={<MainLayout><ConsigneeForm /></MainLayout>} />
 
-                {/* Shippers */}
-                <Route path="/shippers" element={<MainLayout><Shippers /></MainLayout>} />
-                <Route path="/shippers/create" element={<MainLayout><CreateUpdateShipper /></MainLayout>} />
-                <Route path="/shippers/edit/:id" element={<MainLayout><CreateUpdateShipper /></MainLayout>} />
+    <Route path="/equipments" element={<MainLayout><Equipments /></MainLayout>} />
+    <Route path="/equipments/create" element={<MainLayout><CreateUpdateEquipment /></MainLayout>} />
+    <Route path="/equipments/edit/:id" element={<MainLayout><CreateUpdateEquipment /></MainLayout>} />
 
-                {/* Users */}
-                <Route path="/users" element={<MainLayout><Users /></MainLayout>} />
-                <Route path="/users/create" element={<MainLayout><CreateUpdateUser /></MainLayout>} />
-                <Route path="/users/edit/:id" element={<MainLayout><CreateUpdateUser /></MainLayout>} />
+    <Route path="/shippers" element={<MainLayout><Shippers /></MainLayout>} />
+    <Route path="/shippers/create" element={<MainLayout><CreateUpdateShipper /></MainLayout>} />
+    <Route path="/shippers/edit/:id" element={<MainLayout><CreateUpdateShipper /></MainLayout>} />
 
-                {/* Partners (layout + nested child) */}
-                <Route
-                  path="/partners"
-                  element={
-                    <MainLayout>
-                      <Partners />
-                    </MainLayout>
-                  }
-                >
-                  {/* /partners -> /partners/clients */}
-                  <Route index element={<Navigate to="clients" replace />} />
-                  {/* /partners/:type -> Clients | Carriers | Consignees | Shippers */}
-                  <Route path=":type" element={<PartnerTypeRoute />} />
-                </Route>
+    <Route path="/users" element={<MainLayout><Users /></MainLayout>} />
+    <Route path="/users/create" element={<MainLayout><CreateUpdateUser /></MainLayout>} />
+    <Route path="/users/edit/:id" element={<MainLayout><CreateUpdateUser /></MainLayout>} />
 
-                {/* Accounting */}
-                <Route
-                  path="/accounting"
-                  element={
-                    <div className="h-full min-h-[280px] flex-1">
-                      <MainLayout><Accounting /></MainLayout>
-                    </div>
-                  }
-                />
-                <Route path="/accounting/clients" element={<MainLayout><ClientAccount /></MainLayout>} />
-                <Route path="/accounting/carriers" element={<MainLayout><CarrierInvoice /></MainLayout>} />
+    <Route path="/partners" element={<MainLayout><Partners /></MainLayout>}>
+      <Route index element={<Navigate to="clients" replace />} />
+      <Route path=":type" element={<PartnerTypeRoute />} />
+    </Route>
 
-                {/* Checklist */}
-                <Route path="/check" element={<MainLayout><ChecklistViewPage /></MainLayout>} />
-              </Routes>
+    <Route
+      path="/accounting"
+      element={
+        <div className="h-full min-h-[280px] flex-1">
+          <MainLayout><Accounting /></MainLayout>
+        </div>
+      }
+    />
+    <Route path="/accounting/clients" element={<MainLayout><ClientAccount /></MainLayout>} />
+    <Route path="/accounting/carriers" element={<MainLayout><CarrierInvoice /></MainLayout>} />
+
+    <Route path="/check" element={<MainLayout><ChecklistViewPage /></MainLayout>} />
+  </Route>
+
+  {/* fallback */}
+  <Route path="*" element={<Navigate to="/" replace />} />
+</Routes>
             </BrowserRouter>
           )}
         </TooltipProvider>
