@@ -200,12 +200,10 @@ const handleNext = async (e: React.FormEvent) => {
 
 
   try {
-    let logoBase64 = "";
-
-    if (form.companyLogo) {
-      logoBase64 = await fileToBase64(form.companyLogo);
-    }
-
+   const logoBase64 =
+  form.companyLogo
+    ? await fileToBase64(form.companyLogo)
+    : form.companyLogoBase64; // keep existing
     // Build the object you actually want to store
     const companyInfo = {
       companyName: form.companyName,
@@ -229,6 +227,7 @@ const handleNext = async (e: React.FormEvent) => {
     };
 
     localStorage.setItem("signupCompanyInfo", JSON.stringify(companyInfo));
+    console.log("saved", companyInfo.companyLogoBase64?.slice(0,30));
     navigate("/signup2");
   } catch (err) {
     toast({
